@@ -110,19 +110,25 @@ requests. Native Copilot tests use fake executables.
 
 ## Documentation maintenance contract
 
-Documentation is part of every code change, not a follow-up task. Before
-finishing a change, inspect all five documents below and update every one whose
-statements are affected:
+Documentation is a mandatory part of every code change—never a follow-up task,
+and never skipped before committing or reporting work complete. Before finishing
+or committing **any** change, audit all six documents below against your `git diff`
+and update every document whose statements are affected:
 
-| Document          | Update when                                                                                                                            |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `README.md`       | Setup, commands, user-visible behavior, privacy, storage, limitations, dependencies, or supported platforms change                     |
-| `PRODUCT.md`      | Product vision, target personas, competitive positioning, core user journeys, shipped capabilities, UX principles, or non-goals change |
-| `ARCHITECTURE.md` | A boundary, data flow, trust boundary, persistence or IPC contract, major dependency, invariant, or deployment shape changes           |
-| `CODE_MAP.md`     | Files, directories, entry points, commands, tests, generated artifacts, or module responsibilities change                              |
-| `AGENTS.md`       | Contributor workflow, required checks, repository-wide constraints, or documentation rules change                                      |
+| Document                          | Update when                                                                                                                              |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `README.md`                       | Setup, commands, user-visible features/checks, export format, privacy, storage, limitations, dependencies, or supported platforms change |
+| `PRODUCT.md`                      | Product vision, target personas, competitive positioning, core user journeys, shipped capabilities, UX principles, or non-goals change   |
+| `ARCHITECTURE.md`                 | A boundary, data flow, trust boundary, persistence/storage fallback, IPC command, schema/export invariant, or deployment shape changes   |
+| `CODE_MAP.md`                     | Files, directories, entry points, commands, tests, generated artifacts, or module responsibilities change                                |
+| `AGENTS.md`                       | Contributor workflow, required checks, repository-wide constraints, or documentation rules change                                        |
+| `.github/copilot-instructions.md` | Always kept concise and aligned with `AGENTS.md` invariants and workflow rules                                                           |
 
-Also keep `.github/copilot-instructions.md` consistent with `AGENTS.md`.
-Unchanged documentation is acceptable only after confirming the code change
-does not alter what that document says. Code changes are incomplete while
-affected documentation is stale.
+Checklist before finishing or committing:
+
+1. Check every added/renamed/removed file, Tauri IPC command, schema field,
+   Quality Check, AI workflow, export rule, or storage key against the table above.
+2. Update every affected document in the same commit as the code change.
+3. Unchanged documentation is acceptable **only** after explicitly verifying
+   each document has no stale claims. Code changes are incomplete while any
+   affected documentation is stale.

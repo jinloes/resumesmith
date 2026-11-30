@@ -60,13 +60,13 @@ responsibilities change.
 | `src/components/editor/FieldPrimitives.tsx`           | Shared accessible `Field`, `MonthYearPicker`, `BulletListEditor`, and `MoveButtons` controls                                                       |
 | `src/components/editor/ExperienceSection.tsx`         | Collapsible Experience cards with inline APR coaching and Career Library sync                                                                      |
 | `src/components/editor/ProjectsSection.tsx`           | Collapsible Projects cards with inline APR coaching and Career Library sync                                                                        |
-| `src/components/editor/CredentialsSections.tsx`       | Collapsible Education and Certifications editor sections                                                                                           |
+| `src/components/editor/CredentialsSections.tsx`       | Collapsible Education (school, degree type, field, location, graduation) and Certifications editor sections                                        |
 | `src/components/editor/SkillsAndCustomSections.tsx`   | Master skills list chips/bulk editor, consented AI skill-group generation/review, editable Skill Groups, and Custom Sections                       |
 | `src/components/CopilotPanel.tsx`                     | AI studio panel orchestrating provider settings, rewrite consent, keyword triage, proposals, and APR                                               |
 | `src/components/copilot/ProposalPrimitives.tsx`       | Shared `WordDiffText` and `GroundingBadge` review primitives                                                                                       |
 | `src/components/copilot/ProviderConnectionCard.tsx`   | Collapsible AI provider/model/verifier settings, live provider model refresh, OS credential key controls, and Copilot CLI sign-in                  |
 | `src/components/copilot/KeywordTriageCard.tsx`        | Interactive job-description keyword chips (`Add skill`, `Skip`, `Restore`)                                                                         |
-| `src/components/copilot/RewriteProposalsSection.tsx`  | Whole-resume and single-role selective proposal cards with per-item `Include` / `Keep original` toggles                                            |
+| `src/components/copilot/RewriteProposalsSection.tsx`  | Whole-resume and single-role selective proposal cards with checkbox `Include` / `Keep original` toggles and `Select all` / `Keep all original` bar |
 | `src/components/copilot/AprCoachingSection.tsx`       | APR accomplishment target picker, rubric feedback, Q&A inputs, external AI agent prompt copy/paste handoff, and initial/refined rewrite comparison |
 | `src/components/copilot/aprAgentHandoff.ts`           | Pure builder/parser for privacy-safe APR external-agent prompts (`Q1`/`A1`) and multi-format pasted reply parsing (`aprAgentHandoff.test.ts`)      |
 | `src/components/ResumePreview.tsx`                    | Live on-screen resume preview honoring section order, page size, density, and measured page-break markers                                          |
@@ -82,22 +82,22 @@ responsibilities change.
 
 `src-tauri/src/` is organized into focused domain modules wired by `lib.rs`:
 
-| Location                           | Responsibility                                                                                                                                     |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src-tauri/src/lib.rs`             | Tauri builder, `CopilotOperationLock`, `AiCancelFlag` (`cancel_ai_request`), IPC commands, and close/exit routing                                  |
-| `src-tauri/src/contract.rs`        | Serde workspace/resume/Career Library/AI/APR/import DTOs, `AI_CANCELLED_MESSAGE`, v1→v2 upgrade types, and size/count constants                    |
-| `src-tauri/src/validation.rs`      | Strict workspace, resume, Career Library, AI proposal, APR target/question/answer, and export byte validators                                      |
-| `src-tauri/src/storage.rs`         | App-data `workspace.json` & `ai-settings.json` paths, v1→v2 load parsing, atomic temp-file writes, and owner-only permissions                      |
-| `src-tauri/src/copilot.rs`         | Isolated Copilot CLI paths, JSONC config enforcement, allowlisted env/args, ACP model discovery, cancellable process runner, and JSON event parser |
-| `src-tauri/src/providers.rs`       | `ProviderKind`, `AiSettings`, OS keyring `CredentialStore`, API-key resolution, and model/endpoint URL validation                                  |
-| `src-tauri/src/provider_http.rs`   | Shared cancellable HTTP completion and `/models` discovery client for OpenAI, Anthropic, Google Gemini, and Ollama endpoints                       |
-| `src-tauri/src/prompts.rs`         | Redacted, delimited untrusted prompt builders for whole-resume, single-role, APR, grounding verifier, and import mapping                           |
-| `src-tauri/src/responses.rs`       | Strict JSON parsers/normalizers for whole-resume, single-role, grounding verification, and resume import responses                                 |
-| `src-tauri/src/apr_responses.rs`   | Strict JSON parsers, unchanged-rewrite normalizers, and target/answer echo binders for APR analysis and refinement                                 |
-| `src-tauri/src/workflows.rs`       | Provider dispatch (`dispatch_ai_prompt`) and end-to-end native AI + optional grounding-verifier orchestration                                      |
-| `src-tauri/src/tests_workspace.rs` | Native unit tests for v2 validation, v1 migration, Career Library invariants, atomic saves, and PDF/DOCX export headers                            |
-| `src-tauri/src/tests_ai.rs`        | Native unit tests for Copilot CLI isolation, prompt PII/URL redaction, APR/refinement binding, timeouts, and error handling                        |
-| `src-tauri/src/tests_providers.rs` | Native unit tests for multi-provider HTTP adapters, keyring storage, endpoint validation, grounding verifier, and import assist                    |
+| Location                           | Responsibility                                                                                                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src-tauri/src/lib.rs`             | Tauri builder, `CopilotOperationLock`, `AiCancelFlag` (`cancel_ai_request`), IPC commands, and close/exit routing                                                      |
+| `src-tauri/src/contract.rs`        | Serde workspace/resume/Career Library/AI/APR/import DTOs, `AI_CANCELLED_MESSAGE`, v1→v2 upgrade types, and size/count constants                                        |
+| `src-tauri/src/validation.rs`      | Strict workspace, resume, Career Library, AI proposal, APR target/question/answer, and export byte validators                                                          |
+| `src-tauri/src/storage.rs`         | App-data `workspace.json` & `ai-settings.json` paths (with legacy `app.hireloom.desktop` read fallback), v1→v2 load parsing, atomic writes, and owner-only permissions |
+| `src-tauri/src/copilot.rs`         | Isolated Copilot CLI paths, JSONC config enforcement, allowlisted env/args, ACP model discovery, cancellable process runner, and JSON event parser                     |
+| `src-tauri/src/providers.rs`       | `ProviderKind`, `AiSettings`, OS keyring `CredentialStore`, API-key resolution, and model/endpoint URL validation                                                      |
+| `src-tauri/src/provider_http.rs`   | Shared cancellable HTTP completion and `/models` discovery client for OpenAI, Anthropic, Google Gemini, and Ollama endpoints                                           |
+| `src-tauri/src/prompts.rs`         | Redacted, delimited untrusted prompt builders for whole-resume, summary options, skill grouping, single-role, APR, grounding verifier, and import mapping              |
+| `src-tauri/src/responses.rs`       | Strict JSON parsers/normalizers for whole-resume, summary options, skill grouping, single-role, grounding verification, and resume import responses                    |
+| `src-tauri/src/apr_responses.rs`   | Strict JSON parsers, unchanged-rewrite normalizers, and target/answer echo binders for APR analysis and refinement                                                     |
+| `src-tauri/src/workflows.rs`       | Provider dispatch (`dispatch_ai_prompt`) and end-to-end native AI + optional grounding-verifier orchestration                                                          |
+| `src-tauri/src/tests_workspace.rs` | Native unit tests for v2 validation, v1 migration, Career Library invariants, atomic saves, and PDF/DOCX export headers                                                |
+| `src-tauri/src/tests_ai.rs`        | Native unit tests for Copilot CLI isolation, prompt PII/URL redaction, APR/refinement binding, timeouts, and error handling                                            |
+| `src-tauri/src/tests_providers.rs` | Native unit tests for multi-provider HTTP adapters, keyring storage, endpoint validation, grounding verifier, and import assist                                        |
 
 Related native configuration:
 

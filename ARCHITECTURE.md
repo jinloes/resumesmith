@@ -51,9 +51,9 @@ validate and automatically upgrade legacy version-`1` workspaces and JSON
 backups to version `2` without accepting unknown fields or unsupported versions.
 
 Experience and project dates created by the editor use `YYYY-MM`; ongoing items
-use `Present`. Preview, PDF, and DOCX render picker values as abbreviated month
-plus year. Legacy free-text dates remain valid and visible until a user replaces
-them with a picker value.
+use `Present`. Preview, PDF, and DOCX render picker values—and automatically
+normalize legacy named-month dates (such as `January 2011` → `Jan 2011`)—as
+3-letter abbreviated month plus year for consistent ATS date formatting.
 
 ### Application orchestration
 
@@ -106,14 +106,18 @@ proof` (exact `@react-pdf/renderer` pagination and page count), and `Compare`
 6. Surface save failures while retaining retry and backup actions.
 7. Block browser/native close while unsaved changes remain.
 
-The desktop backend stores `workspace.json` in Tauri's app data directory. It
-validates and writes through a same-directory temporary file, syncs it, and
-atomically replaces the destination. On Unix, app data directories and files
-are restricted to the current user.
+The desktop backend stores `workspace.json` in Tauri's app data directory
+(`app.resumesmith.desktop`, with a transparent read fallback to the legacy
+`app.hireloom.desktop` directory when upgrading). It validates and writes
+through a same-directory temporary file, syncs it, and atomically replaces the
+destination. On Unix, app data directories and files are restricted to the
+current user.
 
 The browser preview uses `resumesmith.workspace.v1` in `localStorage` for resume
-data; non-sensitive studio layout preferences (`theme`, `editorWidthPct`,
-`previewZoom`, `sidebarCollapsed`, `aiPromoDismissed`) use `resumesmith.ui-prefs.v1`.
+data (falling back to `hireloom.workspace.v1` on first read); non-sensitive
+studio layout preferences (`theme`, `editorWidthPct`, `previewZoom`,
+`sidebarCollapsed`, `aiPromoDismissed`) use `resumesmith.ui-prefs.v1` (falling
+back to `hireloom.ui-prefs.v1`).
 `useWorkspace` caches baseline serialized snapshots by object identity so UI
 renders never re-serialize the workspace on every keystroke.
 
@@ -122,26 +126,26 @@ renders never re-serialize the workspace on every keystroke.
 `src/platform.ts` is the only frontend module that chooses between Tauri and
 browser behavior. Its desktop methods invoke:
 
-| Command                    | Direction     | Result                                                                             |
-| -------------------------- | ------------- | ---------------------------------------------------------------------------------- |
-| `load_workspace`           | Rust to React | Validated workspace or no saved file                                               |
-| `save_workspace`           | React to Rust | Atomically persisted workspace                                                     |
-| `export_document`          | React to Rust | User-selected PDF/DOCX/JSON save result                                            |
-| `copilot_status`           | React to Rust | Local CLI availability and version detail                                          |
-| `ai_provider_status`       | React to Rust | Active AI settings, CLI status, and keyring readiness                              |
-| `save_ai_settings`         | React to Rust | Validated provider/model/verifier settings (`ai-settings.json`)                    |
-| `set_provider_api_key`     | React to Rust | API key stored in OS credential manager (`keyring`)                                |
-| `clear_provider_api_key`   | React to Rust | API key removed from OS credential manager                                         |
-| `list_provider_models`     | React to Rust | Validated available model IDs for the configured AI provider                       |
-| `copilot_login`            | React to Rust | App-specific Copilot web login completion                                          |
-| `cancel_ai_request`        | React to Rust | Immediate cancellation of in-flight CLI or HTTP AI work                            |
-| `generate_resume`          | React to Rust | Validated whole-resume proposal (+ optional grounding)                             |
-| `generate_summary_options` | React to Rust | Validated 3-angle summary proposal                                                 |
-| `generate_skill_groups`    | React to Rust | Validated ATS/recruiter skill groups, formatting suggestions, and relevance review |
-| `tailor_experience_role`   | React to Rust | Validated single-role/project bullet proposal                                      |
-| `analyze_accomplishment`   | React to Rust | Validated, transient APR review for one bullet                                     |
-| `refine_accomplishment`    | React to Rust | Validated, transient answer- and feedback-bound rewrite                            |
-| `assist_resume_import`     | React to Rust | Consented, PII-redacted import section structure assist                            |
+| Command                     | Direction     | Result                                                                             |
+| --------------------------- | ------------- | ---------------------------------------------------------------------------------- |
+| `load_workspace`            | Rust to React | Validated workspace or no saved file                                               |
+| `save_workspace`            | React to Rust | Atomically persisted workspace                                                     |
+| `export_document`           | React to Rust | User-selected PDF/DOCX/JSON save result                                            |
+| `copilot_status`            | React to Rust | Local CLI availability and version detail                                          |
+| `ai_provider_status`        | React to Rust | Active AI settings, CLI status, and keyring readiness                              |
+| `save_ai_settings`          | React to Rust | Validated provider/model/verifier settings (`ai-settings.json`)                    |
+| `set_provider_api_key`      | React to Rust | API key stored in OS credential manager (`keyring`)                                |
+| `clear_provider_api_key`    | React to Rust | API key removed from OS credential manager                                         |
+| `list_provider_models`      | React to Rust | Validated available model IDs for the configured AI provider                       |
+| `copilot_login`             | React to Rust | App-specific Copilot web login completion                                          |
+| `cancel_ai_request`         | React to Rust | Immediate cancellation of in-flight CLI or HTTP AI work                            |
+| `generate_resume`           | React to Rust | Validated whole-resume proposal (+ optional grounding)                             |
+| `generate_summary_options`  | React to Rust | Validated 3-angle summary proposal                                                 |
+| `generate_skill_groups`     | React to Rust | Validated ATS/recruiter skill groups, formatting suggestions, and relevance review |
+| `tailor_experience_role`    | React to Rust | Validated single-role/project bullet proposal                                      |
+| `analyze_accomplishment`    | React to Rust | Validated, transient APR review for one bullet                                     |
+| `refine_accomplishment`     | React to Rust | Validated, transient answer- and feedback-bound rewrite                            |
+| `structure_imported_resume` | React to Rust | Consented, PII-redacted import section structure assist                            |
 
 Browser implementations provide local storage and browser downloads. AI methods
 reject browser calls.
@@ -151,9 +155,12 @@ reject browser calls.
 `ResumeDocument.tsx` uses `@react-pdf/renderer` and bundled Noto fonts. The PDF
 path is local, produces selectable text with normalized external `http(s)`
 hyperlinks (`basics.website`, `basics.github`, `project.url`,
-`certification.url`), uses a single-column A4 or US Letter layout with
-Compact/Standard/Spacious density presets, and allows content to wrap across
-pages. `ResumePreview.tsx` measures rendered page height to display advisory
+`certification.url`), uses an ATS-clean single-column A4 or US Letter layout
+with uppercase section headers and horizontal rules, an uninterrupted contact
+block directly under the candidate name, comma-separated skills, no page-number
+footers, Compact/Standard/Spacious density presets, and intact pagination for
+roles with up to 5 bullets (and 2-bullet lead-in protection for longer roles).
+`ResumePreview.tsx` measures rendered page height to display advisory
 page-break lines, while `StudioPreviewPane.tsx` offers an on-demand `PDF proof`
 mode that renders the exact PDF blob in-studio and counts real `/Type /Page`
 objects (`countPdfPages`).

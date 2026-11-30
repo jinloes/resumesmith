@@ -35,9 +35,11 @@ desktop AI providers. It does not read your desktop workspace.
   consented PII-redacted AI section cleanup on desktop).
 - Personal details including clickable portfolio/LinkedIn and GitHub URLs;
   summary; reorderable experience, **projects** (with clickable URLs),
-  education, **certifications** (with clickable credential URLs),
+  education (with optional **degree type** selector and **location**),
+  **certifications** (with clickable credential URLs),
   a master **skills list** with **AI auto-grouping** into ATS/recruiter-friendly
-  **categorized skill groups** (rendered instead of the flat list when present),
+  **categorized skill groups** (with formatting suggestions and relevance review,
+  rendered instead of the flat list when present),
   **custom sections** (such as Volunteering or Awards), and configurable **section order**.
 - A **Live sheet** preview with estimated page-break markers, an on-demand
   **PDF proof** mode rendering exact PDF pagination and page counts in-studio,
@@ -50,13 +52,18 @@ desktop AI providers. It does not read your desktop workspace.
   multi-step **Undo / Redo** (`Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`, including
   one-click recovery on deleted entries and AI rewrites), and local autosaving
   with visible failures, retries, and recovery backup export.
-- Single-column, selectable-text **PDF** (with embedded fonts and live
-  hyperlinks) and **Word (`.docx`)** (with live OpenXML hyperlinks) exports.
+- Single-column, selectable-text **PDF** (with embedded fonts, live
+  hyperlinks, uppercase section headers with dividers, uninterrupted contact
+  block, comma-separated skills, no page-number footers, and intact role
+  pagination) and **Word (`.docx`)** (with live OpenXML hyperlinks) exports,
+  plus one-click **LinkedIn plain-text highlight copy**.
 - Workspace v2 JSON backups with automatic v1 migration on load and validated,
   non-destructive imports.
 - Dynamic job-description keyword extraction with **Add skill / Coach APR /
   Skip / Restore** triage, plus deterministic local **Resume Quality Checks**
-  across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment.
+  across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment
+  (including degree credentials, concise headline, summary filler, older-role
+  depth, and unexpanded domain acronyms).
 - A focused **Tailor & Coach** panel (`Role Tailoring`, `APR Bullet Coach`, and
   `Provider Setup`) supporting isolated **GitHub Copilot CLI**, **OpenAI**,
   **Anthropic**, **Google Gemini** (with OS keychain API key storage), and local

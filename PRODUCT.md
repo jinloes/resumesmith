@@ -72,9 +72,10 @@ triggering automatic AI calls.
 
 ### 2. Structured authoring and Master Career Library
 
-Users author Personal details, Profile summary, Experience, Projects, Education,
-Certifications, Categorized Skill Groups (alongside flat skills), and Custom
-Sections (such as Volunteering, Awards, or Publications). Canonical roles,
+Users author Personal details, Summary, Experience, Projects, Education (with
+optional degree type and location), Certifications, a master Skills list with
+AI-generated/editable Skill Groups, and Custom Sections (such as Volunteering,
+Awards, or Publications). Canonical roles,
 projects, education, certifications, and skill groups can be saved to the
 workspace's **Master Career Library**, which detects drift on linked resume
 items (Update library / Pull library) and builds tailored resume variants by
@@ -114,7 +115,7 @@ files plus Workspace v2 JSON backups.
 | Master Career Library   | Canonical item library, linked-entry drift detection, push/pull sync, cherry-picked variant builder, and variant diffing                   | Desktop & browser                        |
 | Layout & pagination     | Editorial/Modern templates, 3 accents, A4 & US Letter, Compact/Standard/Spacious density, section reordering                               | Desktop & browser                        |
 | Studio ergonomics       | Full-height split-pane shell, collapsible sidebar (`Ctrl/Cmd+\`), persisted theme/zoom/divider prefs, multi-step undo                      | Desktop & browser                        |
-| Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, clickable links in single-column PDF and `.docx`                         | Desktop & browser                        |
+| Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, ATS-clean single-column PDF/DOCX exports, and LinkedIn highlight copy    | Desktop & browser                        |
 | Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach APR, Skip, and Restore triage                                          | Desktop & browser                        |
 | Quality diagnostics     | Essentials bar + expandable deterministic checks (Completeness, Impact & Verbs, Formatting, Role Alignment)                                | Desktop & browser                        |
 | Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable APR & role tailoring                    | Desktop only                             |
