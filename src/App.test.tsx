@@ -44,6 +44,7 @@ vi.mock("./platform", async (importOriginal) => {
     refineAccomplishment: vi.fn(),
     generateResume: vi.fn(),
     generateSummaryOptions: vi.fn(),
+    generateSkillGroups: vi.fn(),
     tailorExperienceRole: vi.fn(),
     structureImportedResume: vi.fn(),
     loginToCopilot: vi.fn(),
@@ -119,6 +120,20 @@ beforeEach(() => {
   vi.mocked(platform.clearProviderApiKey).mockResolvedValue(undefined);
 });
 
+function selectFirstAprAccomplishment() {
+  const select = screen.getByLabelText(
+    "Accomplishment to coach",
+  ) as HTMLSelectElement;
+  const firstOption = Array.from(select.options).find((opt) => opt.value);
+  if (!firstOption) {
+    throw new Error("No accomplishment options available in APR picker");
+  }
+  if (select.value === firstOption.value) {
+    fireEvent.change(select, { target: { value: "" } });
+  }
+  fireEvent.change(select, { target: { value: firstOption.value } });
+}
+
 describe("resume studio", () => {
   it("does not overwrite a failed load", async () => {
     vi.mocked(platform.loadWorkspace).mockRejectedValue(
@@ -179,7 +194,11 @@ describe("resume studio", () => {
     expect(screen.getByTestId("resume-preview")).toHaveTextContent(
       original.summary,
     );
-    expect(platform.generateResume).toHaveBeenCalledWith(original, true);
+    expect(platform.generateResume).toHaveBeenCalledWith(
+      original,
+      true,
+      undefined,
+    );
     expect(screen.getByRole("checkbox")).not.toBeChecked();
     fireEvent.change(screen.getByLabelText("Job description"), {
       target: { value: "A changed role" },
@@ -258,9 +277,7 @@ describe("resume studio", () => {
       ).not.toBeInTheDocument(),
     );
     fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Analyze with APR" })[0],
-    );
+    selectFirstAprAccomplishment();
     expect(
       screen.getAllByText(originalBullet, { exact: true }).length,
     ).toBeGreaterThanOrEqual(2);
@@ -356,9 +373,7 @@ describe("resume studio", () => {
       ).not.toBeInTheDocument(),
     );
     fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Analyze with APR" })[0],
-    );
+    selectFirstAprAccomplishment();
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /Send this selected bullet and role/,
@@ -408,9 +423,7 @@ describe("resume studio", () => {
       ).not.toBeInTheDocument(),
     );
     fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Analyze with APR" })[0],
-    );
+    selectFirstAprAccomplishment();
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /Send this selected bullet and role/,
@@ -431,9 +444,7 @@ describe("resume studio", () => {
     ).toBeDisabled();
     expect(screen.getByText(/changed after analysis/)).toBeVisible();
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Analyze with APR" })[0],
-    );
+    selectFirstAprAccomplishment();
     vi.mocked(platform.analyzeAccomplishment).mockRejectedValueOnce(
       new Error("APR service unavailable"),
     );
@@ -490,9 +501,7 @@ describe("resume studio", () => {
       ).not.toBeInTheDocument(),
     );
     fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Analyze with APR" })[0],
-    );
+    selectFirstAprAccomplishment();
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /Send this selected bullet and role/,
@@ -532,6 +541,8 @@ describe("resume studio", () => {
       [question, "How did you validate the change?"],
       [{ question, answer: "Setup became clearer for customers." }],
       true,
+      undefined,
+      initialRewrite,
     );
     expect(refinementConsent).not.toBeChecked();
     expect(latest).toHaveTextContent("made setup clearer");
@@ -604,9 +615,7 @@ describe("resume studio", () => {
       ).not.toBeInTheDocument(),
     );
     fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Analyze with APR" })[0],
-    );
+    selectFirstAprAccomplishment();
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: /Send this selected bullet and role/,
@@ -969,9 +978,7 @@ describe("resume studio", () => {
     });
     fireEvent.click(screen.getByLabelText("Coach accomplishment for graphql"));
     expect(screen.getByText(/Target skill focus:/)).toBeVisible();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Analyze with APR" })[0],
-    );
+    selectFirstAprAccomplishment();
     vi.mocked(platform.analyzeAccomplishment).mockResolvedValue({
       target: {
         resumeId: original.id,
@@ -1074,7 +1081,9 @@ describe("resume studio", () => {
       screen.getByRole("button", { name: /Expand workspace sidebar/ }),
     ).toBeVisible();
     expect(
-      JSON.parse(window.localStorage.getItem("hireloom.ui-prefs.v1") ?? "{}"),
+      JSON.parse(
+        window.localStorage.getItem("resumesmith.ui-prefs.v1") ?? "{}",
+      ),
     ).toMatchObject({ sidebarCollapsed: true });
 
     // Compare mode shows word-level diffs against another variant
@@ -1135,23 +1144,15 @@ describe("resume studio", () => {
       ),
     );
 
-    // Selecting "Analyze with APR" surfaces the confirmation card above the list with a Selected badge
+    // Selecting an accomplishment from the compact APR dropdown surfaces the confirmation card without duplicating the full bullet list
     fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Analyze with APR" })[0],
-    );
-    const requestHeading = screen.getByRole("heading", {
-      name: "Selected accomplishment",
-    });
-    const firstBulletBtn = screen.getAllByRole("button", {
-      name: "Analyze with APR",
-    })[0];
-    expect(firstBulletBtn).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Selected")).toBeVisible();
     expect(
-      requestHeading.compareDocumentPosition(firstBulletBtn) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      screen.queryByRole("button", { name: "Analyze with APR" }),
+    ).not.toBeInTheDocument();
+    selectFirstAprAccomplishment();
+    expect(
+      screen.getByRole("heading", { name: "Selected accomplishment" }),
+    ).toBeVisible();
   });
 
   it("filters sections via sticky section pills, collapses 2nd+ experience entries by default, and supports expand/collapse all", async () => {
@@ -1195,5 +1196,400 @@ describe("resume studio", () => {
 
     fireEvent.click(within(sectionNav).getByRole("button", { name: "All" }));
     expect(screen.getByLabelText("Full name")).toBeVisible();
+  });
+
+  it("copies a structured APR prompt and parses pasted multi-answer agent replies", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    vi.mocked(platform.analyzeAccomplishment).mockImplementation(
+      async (target) => ({
+        target,
+        action: { status: "clear", feedback: "Clear ownership." },
+        project: { status: "partial", feedback: "Clarify scope." },
+        result: { status: "missing", feedback: "Add a verifiable outcome." },
+        questions: [
+          "What measurable latency improvement resulted?",
+          "How many engineers or services adopted the change?",
+        ],
+        rewrite:
+          "Built local-first deployment tooling for product engineering.",
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Tailor & Coach" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Checking the local Copilot CLI…"),
+      ).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
+    selectFirstAprAccomplishment();
+    fireEvent.click(
+      screen.getByLabelText(/Send this selected bullet and role/i),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Confirm APR analysis/ }),
+    );
+    await screen.findByText("Questions to strengthen the result");
+
+    fireEvent.click(screen.getByRole("button", { name: /Copy agent prompt/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0][0] as string;
+    expect(copied).toContain(
+      "Q1: What measurable latency improvement resulted?",
+    );
+    expect(copied).toContain(
+      "Q2: How many engineers or services adopted the change?",
+    );
+    expect(copied).not.toContain("jordan@example.com");
+
+    fireEvent.click(screen.getByRole("button", { name: /Paste answers/i }));
+    fireEvent.change(screen.getByLabelText("Paste agent reply"), {
+      target: {
+        value:
+          "A1: Reduced p95 API latency from 420ms to 190ms.\nA2: Adopted across 6 backend services.",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill answers" }));
+
+    expect(screen.getByLabelText("Answer 1")).toHaveValue(
+      "Reduced p95 API latency from 420ms to 190ms.",
+    );
+    expect(screen.getByLabelText("Answer 2")).toHaveValue(
+      "Adopted across 6 backend services.",
+    );
+    expect(screen.getByText(/Filled 2 of 2 answers/i)).toBeVisible();
+  });
+
+  it("sends custom refinement feedback in Role Tailoring and feedback-only APR refinement", async () => {
+    vi.mocked(platform.generateResume).mockResolvedValue({
+      summary: "Staff engineer delivering reliable customer support platforms.",
+      experience: [],
+      projects: [],
+      notes: [],
+    });
+    vi.mocked(platform.analyzeAccomplishment).mockImplementation(
+      async (target) => ({
+        target,
+        action: { status: "clear", feedback: "Clear action." },
+        project: { status: "clear", feedback: "Clear project." },
+        result: { status: "clear", feedback: "Clear result." },
+        questions: ["Any additional context?"],
+        rewrite: "Cut old-gen heap from 1.74 GB to 342 MB.",
+      }),
+    );
+    vi.mocked(platform.refineAccomplishment).mockImplementation(
+      async (target, _questions, answers) => ({
+        target,
+        answers,
+        rewrite:
+          "Reduced application memory footprint by 80% (1.74 GB to 342 MB).",
+      }),
+    );
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Tailor & Coach" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Checking the local Copilot CLI…"),
+      ).not.toBeInTheDocument(),
+    );
+
+    // Role Tailoring preset chip populates custom refinement feedback and forwards it
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "+ Less jargon (recruiter-friendly)",
+      }),
+    );
+    expect(screen.getByLabelText("Refinement feedback (optional)")).toHaveValue(
+      "Make it less jargony and more accessible for hiring managers and recruiters.",
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Send this content/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Polish my resume|Tailor to this role/i,
+      }),
+    );
+    await waitFor(() =>
+      expect(platform.generateResume).toHaveBeenCalledWith(
+        expect.anything(),
+        true,
+        "Make it less jargony and more accessible for hiring managers and recruiters.",
+      ),
+    );
+
+    // APR Bullet Coach supports feedback-only refinement without answering Q&A
+    fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
+    selectFirstAprAccomplishment();
+    fireEvent.click(
+      screen.getByLabelText(/Send this selected bullet and role/i),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Confirm APR analysis/ }),
+    );
+    await screen.findByText("Cut old-gen heap from 1.74 GB to 342 MB.");
+
+    fireEvent.change(screen.getByLabelText("Refinement feedback (optional)"), {
+      target: {
+        value:
+          "Make it less jargony for recruiters; avoid old-gen heap terminology.",
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Send these nonblank answers and refinement feedback/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refine rewrite with feedback" }),
+    );
+    await waitFor(() =>
+      expect(platform.refineAccomplishment).toHaveBeenCalledWith(
+        expect.anything(),
+        ["Any additional context?"],
+        [],
+        true,
+        "Make it less jargony for recruiters; avoid old-gen heap terminology.",
+        "Cut old-gen heap from 1.74 GB to 342 MB.",
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Reduced application memory footprint by 80% (1.74 GB to 342 MB).",
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows inline and Quality Checks warnings for ATS-unfriendly highlight bullets", async () => {
+    render(<App />);
+    const firstHighlight = await screen.findByLabelText("Highlight 1.1");
+    expect(screen.queryByText(/ATS check:/)).not.toBeInTheDocument();
+
+    fireEvent.change(firstHighlight, {
+      target: { value: "• Built **distributed** API 🚀" },
+    });
+    expect(
+      screen.getByText(
+        /ATS check: remove manual bullet prefix, Markdown syntax, emojis, arrows, or decorative symbols/i,
+      ),
+    ).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: /Quality checks/ }));
+    const drawer = screen.getByRole("region", {
+      name: "Resume quality checks",
+    });
+    expect(drawer).toHaveTextContent("ATS-friendly highlight bullets");
+    expect(drawer).toHaveTextContent(
+      "1 highlight has ATS-unfriendly formatting",
+    );
+    expect(drawer).toHaveTextContent("Highlight 1.1");
+    expect(drawer).toHaveTextContent("• Built **distributed** API 🚀");
+  });
+
+  it("moves highlights up and down within an experience role", async () => {
+    render(<App />);
+    const first = (await screen.findByLabelText(
+      "Highlight 1.1",
+    )) as HTMLTextAreaElement;
+    const second = screen.getByLabelText(
+      "Highlight 1.2",
+    ) as HTMLTextAreaElement;
+    const initialFirst = first.value;
+    const initialSecond = second.value;
+
+    expect(
+      screen.getByRole("button", { name: "Move highlight 1.1 up" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Move highlight 1.1 down" }),
+    );
+    expect(screen.getByLabelText("Highlight 1.1")).toHaveValue(initialSecond);
+    expect(screen.getByLabelText("Highlight 1.2")).toHaveValue(initialFirst);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Move highlight 1.2 up" }),
+    );
+    expect(screen.getByLabelText("Highlight 1.1")).toHaveValue(initialFirst);
+    expect(screen.getByLabelText("Highlight 1.2")).toHaveValue(initialSecond);
+  });
+
+  it("copies role highlights and full profile highlights in LinkedIn-friendly format", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(<App />);
+    const copyRoleButton = await screen.findByRole("button", {
+      name: "Copy highlights for role 1 for LinkedIn",
+    });
+    fireEvent.click(copyRoleButton);
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0][0]).toMatch(/^• /);
+    expect(
+      screen.getByText(/Copied \d+ highlights? for LinkedIn/),
+    ).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Document actions" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy highlights for LinkedIn" }),
+    );
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    expect(writeText.mock.calls[1][0]).toContain("ABOUT\n");
+    expect(writeText.mock.calls[1][0]).toContain(
+      "Senior Product Designer — Morrow Studio",
+    );
+  });
+
+  it("shows live character counts on long highlights and launches APR with shorten feedback", async () => {
+    vi.mocked(platform.analyzeAccomplishment).mockImplementation(
+      async (target) => ({
+        target,
+        action: { status: "clear", feedback: "Clear action." },
+        project: { status: "clear", feedback: "Clear project." },
+        result: { status: "clear", feedback: "Clear result." },
+        questions: [],
+        rewrite: "Shorter initial rewrite.",
+      }),
+    );
+
+    render(<App />);
+    const firstHighlight = await screen.findByLabelText("Highlight 1.1");
+    const longBullet =
+      "Architected and delivered 15+ Java gRPC APIs across 9 partner teams powering internal AI support automation workflows, reducing manual ticket routing across billing and identity systems while improving first-response resolution accuracy.";
+    fireEvent.change(firstHighlight, { target: { value: longBullet } });
+
+    expect(
+      screen.getByText(
+        new RegExp(`${longBullet.length} / 220 chars — trim to 1–2 lines`),
+      ),
+    ).toBeVisible();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Shorten highlight 1.1 to 220 characters or less",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Checking the local Copilot CLI…"),
+      ).not.toBeInTheDocument(),
+    );
+    fireEvent.click(
+      screen.getByLabelText(/Send this selected bullet and role/i),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Confirm APR analysis/ }),
+    );
+    await screen.findByText("Shorter initial rewrite.");
+    expect(screen.getByLabelText("Refinement feedback (optional)")).toHaveValue(
+      "Shorten to under 220 characters (1–2 lines) while keeping the core action and metrics.",
+    );
+  });
+
+  it("auto-groups skills with AI using consent and review, renders groups instead of flat list, and tracks ungrouped additions", async () => {
+    vi.mocked(platform.generateSkillGroups).mockResolvedValue({
+      groups: [
+        {
+          category: "Product & Strategy",
+          items: ["Product design", "User research"],
+        },
+        {
+          category: "Design Craft & Tools",
+          items: ["Figma", "Prototyping", "Design systems", "Accessibility"],
+        },
+      ],
+      formattingSuggestions: [
+        {
+          skill: "Accessibility",
+          suggested: "Accessibility (WCAG)",
+          reason: "Clarifies compliance standard for ATS parsers.",
+        },
+      ],
+      relevanceFeedback: [
+        {
+          skill: "Prototyping",
+          relevance: "low",
+          reason: "Overlaps with Product design and Figma.",
+        },
+      ],
+      notes: ["Grouped by core hiring-manager scan categories."],
+    });
+
+    render(<App />);
+    const preview = await screen.findByLabelText("Live resume preview");
+    expect(within(preview).getByText(/Product design.*Figma/)).toBeVisible();
+
+    const groupButton = screen.getByRole("button", {
+      name: "Auto-group skills with AI",
+    });
+    expect(groupButton).toBeDisabled();
+
+    const consentBox = screen.getByLabelText(
+      /Send my skills list.*to GitHub Copilot CLI to propose skill categories/i,
+    );
+    fireEvent.click(consentBox);
+    expect(groupButton).toBeEnabled();
+    fireEvent.click(groupButton);
+
+    const proposalRegion = await screen.findByRole("region", {
+      name: "Proposed skill groups",
+    });
+    expect(
+      within(proposalRegion).getByText("Product & Strategy:"),
+    ).toBeVisible();
+    expect(
+      within(proposalRegion).getByText(
+        "Grouped by core hiring-manager scan categories.",
+      ),
+    ).toBeVisible();
+
+    // Preview is unchanged until user applies
+    expect(
+      within(preview).queryByText("Product & Strategy:"),
+    ).not.toBeInTheDocument();
+
+    // Opt into formatting suggestion and remove low-relevance skill
+    fireEvent.click(
+      within(proposalRegion).getByLabelText(/Accessibility.*WCAG/i),
+    );
+    fireEvent.click(
+      within(proposalRegion).getByLabelText(/Remove “Prototyping”/i),
+    );
+
+    fireEvent.click(
+      within(proposalRegion).getByRole("button", { name: "Apply groups" }),
+    );
+
+    // Preview now renders the generated groups with the accepted rename and removal
+    expect(within(preview).getByText("Product & Strategy:")).toBeVisible();
+    expect(within(preview).getByText("Design Craft & Tools:")).toBeVisible();
+    expect(within(preview).getByText(/Accessibility \(WCAG\)/)).toBeVisible();
+    expect(within(preview).queryByText(/Prototyping/)).not.toBeInTheDocument();
+    expect(within(preview).queryByText("Additional:")).not.toBeInTheDocument();
+
+    // Source-of-truth skills list is preserved; adding a new skill flags it as ungrouped
+    const skillInput = screen.getByLabelText("Add skill tag");
+    fireEvent.change(skillInput, { target: { value: "Design tokens" } });
+    fireEvent.keyDown(skillInput, { key: "Enter" });
+    expect(
+      screen.getByText(/1 skill in your list isn't in the groups below yet/i),
+    ).toBeVisible();
+
+    // Clearing groups restores the flat list rendering in preview
+    fireEvent.click(
+      screen.getByRole("button", { name: "Clear groups (show flat list)" }),
+    );
+    expect(
+      within(preview).queryByText("Product & Strategy:"),
+    ).not.toBeInTheDocument();
+    expect(within(preview).getByText(/Design tokens/)).toBeVisible();
   });
 });

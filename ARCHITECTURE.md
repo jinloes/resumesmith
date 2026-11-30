@@ -1,6 +1,6 @@
-# Hireloom Architecture
+# ResumeSmith Architecture
 
-Hireloom is a local-first resume studio with one React application running in
+ResumeSmith is a local-first resume studio with one React application running in
 two environments:
 
 - a Tauri 2 desktop webview backed by Rust commands; and
@@ -111,9 +111,9 @@ validates and writes through a same-directory temporary file, syncs it, and
 atomically replaces the destination. On Unix, app data directories and files
 are restricted to the current user.
 
-The browser preview uses `hireloom.workspace.v1` in `localStorage` for resume
+The browser preview uses `resumesmith.workspace.v1` in `localStorage` for resume
 data; non-sensitive studio layout preferences (`theme`, `editorWidthPct`,
-`previewZoom`, `sidebarCollapsed`, `aiPromoDismissed`) use `hireloom.ui-prefs.v1`.
+`previewZoom`, `sidebarCollapsed`, `aiPromoDismissed`) use `resumesmith.ui-prefs.v1`.
 `useWorkspace` caches baseline serialized snapshots by object identity so UI
 renders never re-serialize the workspace on every keystroke.
 
@@ -122,25 +122,26 @@ renders never re-serialize the workspace on every keystroke.
 `src/platform.ts` is the only frontend module that chooses between Tauri and
 browser behavior. Its desktop methods invoke:
 
-| Command                    | Direction     | Result                                                          |
-| -------------------------- | ------------- | --------------------------------------------------------------- |
-| `load_workspace`           | Rust to React | Validated workspace or no saved file                            |
-| `save_workspace`           | React to Rust | Atomically persisted workspace                                  |
-| `export_document`          | React to Rust | User-selected PDF/DOCX/JSON save result                         |
-| `copilot_status`           | React to Rust | Local CLI availability and version detail                       |
-| `ai_provider_status`       | React to Rust | Active AI settings, CLI status, and keyring readiness           |
-| `save_ai_settings`         | React to Rust | Validated provider/model/verifier settings (`ai-settings.json`) |
-| `set_provider_api_key`     | React to Rust | API key stored in OS credential manager (`keyring`)             |
-| `clear_provider_api_key`   | React to Rust | API key removed from OS credential manager                      |
-| `list_provider_models`     | React to Rust | Validated available model IDs for the configured AI provider    |
-| `copilot_login`            | React to Rust | App-specific Copilot web login completion                       |
-| `cancel_ai_request`        | React to Rust | Immediate cancellation of in-flight CLI or HTTP AI work         |
-| `generate_resume`          | React to Rust | Validated whole-resume proposal (+ optional grounding)          |
-| `generate_summary_options` | React to Rust | Validated 3-angle summary proposal                              |
-| `tailor_experience_role`   | React to Rust | Validated single-role/project bullet proposal                   |
-| `analyze_accomplishment`   | React to Rust | Validated, transient APR review for one bullet                  |
-| `refine_accomplishment`    | React to Rust | Validated, transient answer-bound rewrite                       |
-| `assist_resume_import`     | React to Rust | Consented, PII-redacted import section structure assist         |
+| Command                    | Direction     | Result                                                                             |
+| -------------------------- | ------------- | ---------------------------------------------------------------------------------- |
+| `load_workspace`           | Rust to React | Validated workspace or no saved file                                               |
+| `save_workspace`           | React to Rust | Atomically persisted workspace                                                     |
+| `export_document`          | React to Rust | User-selected PDF/DOCX/JSON save result                                            |
+| `copilot_status`           | React to Rust | Local CLI availability and version detail                                          |
+| `ai_provider_status`       | React to Rust | Active AI settings, CLI status, and keyring readiness                              |
+| `save_ai_settings`         | React to Rust | Validated provider/model/verifier settings (`ai-settings.json`)                    |
+| `set_provider_api_key`     | React to Rust | API key stored in OS credential manager (`keyring`)                                |
+| `clear_provider_api_key`   | React to Rust | API key removed from OS credential manager                                         |
+| `list_provider_models`     | React to Rust | Validated available model IDs for the configured AI provider                       |
+| `copilot_login`            | React to Rust | App-specific Copilot web login completion                                          |
+| `cancel_ai_request`        | React to Rust | Immediate cancellation of in-flight CLI or HTTP AI work                            |
+| `generate_resume`          | React to Rust | Validated whole-resume proposal (+ optional grounding)                             |
+| `generate_summary_options` | React to Rust | Validated 3-angle summary proposal                                                 |
+| `generate_skill_groups`    | React to Rust | Validated ATS/recruiter skill groups, formatting suggestions, and relevance review |
+| `tailor_experience_role`   | React to Rust | Validated single-role/project bullet proposal                                      |
+| `analyze_accomplishment`   | React to Rust | Validated, transient APR review for one bullet                                     |
+| `refine_accomplishment`    | React to Rust | Validated, transient answer- and feedback-bound rewrite                            |
+| `assist_resume_import`     | React to Rust | Consented, PII-redacted import section structure assist                            |
 
 Browser implementations provide local storage and browser downloads. AI methods
 reject browser calls.
@@ -197,7 +198,7 @@ AI is an opt-in editing aid, not an autonomous actor:
    `low` for answer-guided refinement and proposals); unavailable model access
    is surfaced as a request failure with no silent fallback.
 8. The app reads the CLI-owned JSON-with-comments configuration, preserves its
-   existing settings, and atomically writes strict JSON with Hireloom's
+   existing settings, and atomically writes strict JSON with ResumeSmith's
    isolation controls enforced.
 9. Hooks, memory, IDE auto-connect, tools, built-in MCPs, custom instructions,
    remote features, and auto-update are disabled for the CLI; HTTP provider

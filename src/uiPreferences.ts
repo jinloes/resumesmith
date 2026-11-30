@@ -1,4 +1,5 @@
-export const UI_PREFS_KEY = "hireloom.ui-prefs.v1";
+export const UI_PREFS_KEY = "resumesmith.ui-prefs.v1";
+const LEGACY_UI_PREFS_KEY = "hireloom.ui-prefs.v1";
 
 export type StudioTheme = "light" | "dark";
 
@@ -40,7 +41,8 @@ export function loadUiPreferences(): UiPreferences {
   try {
     const raw =
       typeof localStorage !== "undefined"
-        ? localStorage.getItem(UI_PREFS_KEY)
+        ? (localStorage.getItem(UI_PREFS_KEY) ??
+          localStorage.getItem(LEGACY_UI_PREFS_KEY))
         : null;
     if (!raw) return defaults;
     const parsed: unknown = JSON.parse(raw);

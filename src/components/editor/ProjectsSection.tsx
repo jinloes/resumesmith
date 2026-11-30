@@ -1,11 +1,26 @@
+import { useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   BookMarked,
+  Check,
+  Copy,
   FolderGit2,
   Plus,
   RefreshCw,
   Sparkles,
   Trash2,
 } from "lucide-react";
+import {
+  APPROACHING_BULLET_CHARS,
+  findBulletAtsIssues,
+  MAX_BULLET_RECOMMENDED_CHARS,
+  SHORTEN_BULLET_FEEDBACK,
+} from "../../audit";
+import {
+  formatLinkedInBullets,
+  LINKEDIN_EXPERIENCE_MAX_CHARS,
+} from "../../linkedinExport";
 import {
   isProjectOutOfSync,
   projectRoleLabel,
@@ -46,18 +61,45 @@ export function ProjectsSection({
   onSetManyCollapsed: (ids: string[], collapsed: boolean) => void;
   onExpandEntry: (id: string) => void;
   onChange: (resume: Resume, meta?: ChangeMeta) => void;
-  onCoachBullet?: (target: AprTarget) => void;
+  onCoachBullet?: (target: AprTarget, presetFeedback?: string) => void;
   careerLibrary?: CareerLibrary;
   onSaveProjectToLibrary?: (projectId: string) => void;
   onPullProjectFromLibrary?: (projectId: string) => void;
 }) {
-  const project = (id: string, patch: Partial<Project>) =>
-    onChange({
-      ...resume,
-      projects: resume.projects.map((entry) =>
-        entry.id === id ? { ...entry, ...patch } : entry,
-      ),
-    });
+  const project = (id: string, patch: Partial<Project>, meta?: ChangeMeta) =>
+    onChange(
+      {
+        ...resume,
+        projects: resume.projects.map((entry) =>
+          entry.id === id ? { ...entry, ...patch } : entry,
+        ),
+      },
+      meta,
+    );
+
+  const [copiedLinkedIn, setCopiedLinkedIn] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+
+  async function copyProjectForLinkedIn(entry: Project) {
+    const formatted = formatLinkedInBullets(entry.bullets);
+    if (!formatted.count) return;
+    try {
+      await navigator.clipboard.writeText(formatted.text);
+      setCopiedLinkedIn({
+        id: entry.id,
+        message: formatted.overLimit
+          ? `Copied (${formatted.charCount}/${LINKEDIN_EXPERIENCE_MAX_CHARS} chars — trim for LinkedIn)`
+          : `Copied ${formatted.count} highlight${formatted.count === 1 ? "" : "s"} for LinkedIn`,
+      });
+    } catch {
+      setCopiedLinkedIn({
+        id: entry.id,
+        message: "Clipboard unavailable — copy highlights manually.",
+      });
+    }
+  }
 
   const allCollapsed =
     resume.projects.length > 0 &&
@@ -190,61 +232,151 @@ export function ProjectsSection({
                       presentLabel="Ongoing project"
                     />
                   </div>
-                  {entry.bullets.map((text, bulletIndex) => (
-                    <div className="bullet-editor" key={bulletIndex}>
-                      <Field
-                        label={`Project highlight ${index + 1}.${bulletIndex + 1}`}
-                        value={text}
-                        multiline
-                        rows={2}
-                        maxLength={2_000}
-                        placeholder="What problem did this project solve, and how?"
-                        onChange={(value) =>
-                          project(entry.id, {
-                            bullets: entry.bullets.map((item, i) =>
-                              i === bulletIndex ? value : item,
-                            ),
-                          })
-                        }
-                      />
-                      <div className="bullet-editor-actions">
-                        {onCoachBullet && text.trim() ? (
-                          <button
-                            type="button"
-                            className="ai-text-button bullet-apr-trigger"
-                            aria-label={`Coach project highlight ${index + 1}.${bulletIndex + 1} with APR`}
-                            onClick={() =>
-                              onCoachBullet({
-                                resumeId: resume.id,
-                                experienceId: entry.id,
-                                bulletIndex,
-                                role: projectRoleLabel(entry),
-                                bullet: text,
-                              })
-                            }
-                          >
-                            <Sparkles size={12} /> Coach with APR
-                          </button>
-                        ) : (
-                          <span />
-                        )}
-                        <button
-                          type="button"
-                          className="icon-button danger"
-                          aria-label={`Remove project highlight ${index + 1}.${bulletIndex + 1}`}
-                          onClick={() =>
+                  {entry.bullets.map((text, bulletIndex) => {
+                    const atsIssues = findBulletAtsIssues(text);
+                    const charCount = text.trim().length;
+                    const overLength = charCount > MAX_BULLET_RECOMMENDED_CHARS;
+                    const nearLength = charCount >= APPROACHING_BULLET_CHARS;
+                    const aprTarget: AprTarget = {
+                      resumeId: resume.id,
+                      experienceId: entry.id,
+                      bulletIndex,
+                      role: projectRoleLabel(entry),
+                      bullet: text,
+                    };
+                    return (
+                      <div className="bullet-editor" key={bulletIndex}>
+                        <Field
+                          label={`Project highlight ${index + 1}.${bulletIndex + 1}`}
+                          value={text}
+                          multiline
+                          rows={2}
+                          maxLength={2_000}
+                          placeholder="What problem did this project solve, and how?"
+                          onChange={(value) =>
                             project(entry.id, {
-                              bullets: entry.bullets.filter(
-                                (_, i) => i !== bulletIndex,
+                              bullets: entry.bullets.map((item, i) =>
+                                i === bulletIndex ? value : item,
                               ),
                             })
                           }
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        />
+                        {nearLength && (
+                          <p
+                            className={`bullet-char-count${overLength ? " bullet-char-count--over" : ""}`}
+                          >
+                            {charCount} / {MAX_BULLET_RECOMMENDED_CHARS} chars
+                            {overLength ? " — trim to 1–2 lines" : ""}
+                          </p>
+                        )}
+                        {atsIssues.length > 0 && (
+                          <p className="bullet-ats-hint" role="status">
+                            ATS check: remove {atsIssues.join(", ")} for clean
+                            parsing.
+                          </p>
+                        )}
+                        <div className="bullet-editor-actions">
+                          {onCoachBullet && text.trim() ? (
+                            <div className="bullet-editor-left-actions">
+                              <button
+                                type="button"
+                                className="ai-text-button bullet-apr-trigger"
+                                aria-label={`Coach project highlight ${index + 1}.${bulletIndex + 1} with APR`}
+                                onClick={() => onCoachBullet(aprTarget)}
+                              >
+                                <Sparkles size={12} /> Coach with APR
+                              </button>
+                              {overLength && (
+                                <button
+                                  type="button"
+                                  className="ai-text-button bullet-apr-trigger"
+                                  aria-label={`Shorten project highlight ${index + 1}.${bulletIndex + 1} to 220 characters or less`}
+                                  onClick={() =>
+                                    onCoachBullet(
+                                      aprTarget,
+                                      SHORTEN_BULLET_FEEDBACK,
+                                    )
+                                  }
+                                >
+                                  Shorten (≤220)
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span />
+                          )}
+                          <div className="entry-controls">
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label={`Move project highlight ${index + 1}.${bulletIndex + 1} up`}
+                              disabled={bulletIndex === 0}
+                              onClick={() =>
+                                project(
+                                  entry.id,
+                                  {
+                                    bullets: move(
+                                      entry.bullets,
+                                      bulletIndex,
+                                      -1,
+                                    ),
+                                  },
+                                  { discrete: true },
+                                )
+                              }
+                            >
+                              <ArrowUp size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label={`Move project highlight ${index + 1}.${bulletIndex + 1} down`}
+                              disabled={
+                                bulletIndex === entry.bullets.length - 1
+                              }
+                              onClick={() =>
+                                project(
+                                  entry.id,
+                                  {
+                                    bullets: move(
+                                      entry.bullets,
+                                      bulletIndex,
+                                      1,
+                                    ),
+                                  },
+                                  { discrete: true },
+                                )
+                              }
+                            >
+                              <ArrowDown size={14} />
+                            </button>
+                            <span
+                              className="entry-controls-divider"
+                              aria-hidden="true"
+                            />
+                            <button
+                              type="button"
+                              className="icon-button danger"
+                              aria-label={`Remove project highlight ${index + 1}.${bulletIndex + 1}`}
+                              onClick={() =>
+                                project(
+                                  entry.id,
+                                  {
+                                    bullets: entry.bullets.filter(
+                                      (_, i) => i !== bulletIndex,
+                                    ),
+                                  },
+                                  { discrete: true },
+                                )
+                              }
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                   <div className="entry-footer-actions">
                     <button
                       type="button"
@@ -258,6 +390,23 @@ export function ProjectsSection({
                     >
                       <Plus size={14} /> Add project highlight
                     </button>
+                    {entry.bullets.some((b) => b.trim()) && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        aria-label={`Copy highlights for project ${index + 1} for LinkedIn`}
+                        onClick={() => void copyProjectForLinkedIn(entry)}
+                      >
+                        {copiedLinkedIn?.id === entry.id ? (
+                          <Check size={13} />
+                        ) : (
+                          <Copy size={13} />
+                        )}{" "}
+                        {copiedLinkedIn?.id === entry.id
+                          ? "Copied for LinkedIn"
+                          : "Copy for LinkedIn"}
+                      </button>
+                    )}
                     {careerLibrary && onSaveProjectToLibrary && (
                       <div className="library-sync-controls">
                         {entry.libraryId &&
@@ -298,6 +447,11 @@ export function ProjectsSection({
                       </div>
                     )}
                   </div>
+                  {copiedLinkedIn?.id === entry.id && (
+                    <p className="fine-print" role="status">
+                      {copiedLinkedIn.message}
+                    </p>
+                  )}
                 </>
               )}
             </div>

@@ -62,10 +62,18 @@ export function StudioEditPane({
   const aiCancellableBusy =
     ai.busy === "generate" ||
     ai.busy === "summaryOptions" ||
+    ai.busy === "skillGroups" ||
     ai.busy === "tailorRole" ||
     ai.busy === "analyze" ||
     ai.busy === "refine" ||
     ai.busy === "login";
+
+  const activeProviderReady =
+    ai.aiSettings.primaryProvider === "copilot"
+      ? Boolean(ai.copilot?.available)
+      : (ai.providerStates.find(
+          (item) => item.provider === ai.aiSettings.primaryProvider,
+        )?.configured ?? ai.aiSettings.primaryProvider === "ollama");
 
   return (
     <div className="edit-pane">
@@ -135,12 +143,26 @@ export function StudioEditPane({
               onAi={() => onSetTab("copilot")}
               onExample={() => onAddResume(exampleResume())}
               onImportResume={onTriggerResumeImport}
-              onCoachBullet={(target) => {
-                ai.selectAccomplishment(target);
+              onCoachBullet={(target, presetFeedback) => {
+                ai.selectAccomplishment(target, presetFeedback);
                 onSetTab("copilot");
               }}
               careerLibrary={careerLibrary}
               focusRequest={focusRequest}
+              skillGrouping={{
+                providerLabel: PROVIDER_LABELS[ai.aiSettings.primaryProvider],
+                providerReady: activeProviderReady,
+                busy: ai.busy === "skillGroups",
+                consent: ai.skillGroupsConsent,
+                onConsent: ai.setSkillGroupsConsent,
+                onGenerate: () => void ai.generateSkillGroupsForResume(),
+                proposal: ai.skillGroupsSuggestion?.value ?? null,
+                stale:
+                  ai.skillGroupsSuggestion !== null &&
+                  !ai.skillGroupsSourceIsCurrent(ai.skillGroupsSuggestion),
+                onApply: ai.applySkillGroupsSuggestion,
+                onDiscard: () => ai.setSkillGroupsSuggestion(null),
+              }}
               onSaveExperienceToLibrary={(experienceId) => {
                 try {
                   onUpdateWorkspace((current) =>
@@ -199,6 +221,7 @@ export function StudioEditPane({
               disabled={
                 ai.busy === "generate" ||
                 ai.busy === "summaryOptions" ||
+                ai.busy === "skillGroups" ||
                 ai.busy === "tailorRole" ||
                 ai.busy === "analyze" ||
                 ai.busy === "refine"
@@ -226,6 +249,8 @@ export function StudioEditPane({
                 busy={ai.busy}
                 consent={ai.consent}
                 onConsent={ai.setConsent}
+                tailorInstructions={ai.tailorInstructions}
+                onTailorInstructions={ai.changeTailorInstructions}
                 onRefresh={() => void ai.refreshCopilot()}
                 onLogin={() => void ai.login()}
                 onGenerate={() => void ai.generate()}
@@ -278,6 +303,8 @@ export function StudioEditPane({
                 onDiscardApr={ai.resetApr}
                 aprAnswers={ai.aprAnswers}
                 onAprAnswer={ai.changeAprAnswer}
+                aprFeedback={ai.aprFeedback}
+                onAprFeedback={ai.changeAprFeedback}
                 aprRefinementConsent={ai.aprRefinementConsent}
                 onAprRefinementConsent={ai.setAprRefinementConsent}
                 onRefineApr={() => void ai.refineApr()}

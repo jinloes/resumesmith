@@ -179,7 +179,11 @@ pub struct Project {
 pub struct Education {
     pub id: String,
     pub school: String,
+    #[serde(default)]
+    pub degree_type: String,
     pub degree: String,
+    #[serde(default)]
+    pub location: String,
     pub graduation: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library_id: Option<String>,
@@ -364,6 +368,49 @@ pub struct SummaryOptionsProposal {
     pub options: Vec<SummaryOption>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProposedSkillGroup {
+    pub category: String,
+    pub items: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SkillFormattingSuggestion {
+    pub skill: String,
+    pub suggested: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SkillRelevanceLevel {
+    High,
+    Medium,
+    Low,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SkillRelevanceFeedback {
+    pub skill: String,
+    pub relevance: SkillRelevanceLevel,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SkillGroupsProposal {
+    pub groups: Vec<ProposedSkillGroup>,
+    #[serde(default)]
+    pub formatting_suggestions: Vec<SkillFormattingSuggestion>,
+    #[serde(default)]
+    pub relevance_feedback: Vec<SkillRelevanceFeedback>,
+    #[serde(default)]
+    pub notes: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoleTailorProposal {
@@ -409,7 +456,11 @@ pub struct ImportedProjectDraft {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ImportedEducationDraft {
     pub school: String,
+    #[serde(default)]
+    pub degree_type: String,
     pub degree: String,
+    #[serde(default)]
+    pub location: String,
     pub graduation: String,
 }
 

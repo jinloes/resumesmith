@@ -1,5 +1,10 @@
 import { Award, GraduationCap, Plus } from "lucide-react";
-import type { Certification, Education, Resume } from "../../model";
+import {
+  DEGREE_TYPES,
+  type Certification,
+  type Education,
+  type Resume,
+} from "../../model";
 import { EntryControls, Field, move, type ChangeMeta } from "./FieldPrimitives";
 
 export function EducationSection({
@@ -144,11 +149,48 @@ export function EducationSection({
                       placeholder="2024 or Expected 2027"
                     />
                   </div>
+                  <div className="field-grid">
+                    <div className="field">
+                      <label htmlFor={`degree-type-${entry.id}`}>
+                        Degree type {index + 1}
+                      </label>
+                      <select
+                        id={`degree-type-${entry.id}`}
+                        value={entry.degreeType}
+                        onChange={(event) =>
+                          education(entry.id, {
+                            degreeType: event.target.value,
+                          })
+                        }
+                      >
+                        <option value="">None / Custom</option>
+                        {entry.degreeType &&
+                          !(DEGREE_TYPES as readonly string[]).includes(
+                            entry.degreeType,
+                          ) && (
+                            <option value={entry.degreeType}>
+                              {entry.degreeType}
+                            </option>
+                          )}
+                        {DEGREE_TYPES.map((type) => (
+                          <option key={type} value={type}>
+                            {type}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <Field
+                      label={`Degree or field of study ${index + 1}`}
+                      value={entry.degree}
+                      onChange={(degree) => education(entry.id, { degree })}
+                      placeholder="e.g. Computer Science"
+                    />
+                  </div>
                   <Field
-                    label={`Degree or qualification ${index + 1}`}
-                    value={entry.degree}
-                    onChange={(degree) => education(entry.id, { degree })}
-                    placeholder="Degree and field of study"
+                    label={`Education location ${index + 1}`}
+                    value={entry.location}
+                    onChange={(location) => education(entry.id, { location })}
+                    placeholder="City, State or Country"
                   />
                 </>
               )}
@@ -170,7 +212,9 @@ export function EducationSection({
                   {
                     id,
                     school: "",
+                    degreeType: "",
                     degree: "",
+                    location: "",
                     graduation: "",
                   },
                 ],

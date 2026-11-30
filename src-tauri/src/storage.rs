@@ -12,15 +12,31 @@ use std::{
 use tauri::{AppHandle, Manager};
 use tempfile::NamedTempFile;
 
+const LEGACY_APP_IDENTIFIER: &str = "app.hireloom.desktop";
+
+fn legacy_app_data_file(current_path: &Path, filename: &str) -> Option<PathBuf> {
+    let legacy = current_path
+        .parent()?
+        .parent()?
+        .join(LEGACY_APP_IDENTIFIER)
+        .join(filename);
+    legacy.exists().then_some(legacy)
+}
+
 pub(crate) fn ai_settings_path(app: &AppHandle) -> CommandResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|directory| directory.join(AI_SETTINGS_FILE))
-        .map_err(|error| format!("Unable to resolve Hireloom app data directory: {error}"))
+        .map_err(|error| format!("Unable to resolve ResumeSmith app data directory: {error}"))
 }
 
 pub(crate) fn load_ai_settings_for_app(app: &AppHandle) -> CommandResult<AiSettings> {
     let path = ai_settings_path(app)?;
+    if !path.exists() {
+        if let Some(legacy) = legacy_app_data_file(&path, AI_SETTINGS_FILE) {
+            return load_ai_settings_from_path(&legacy);
+        }
+    }
     load_ai_settings_from_path(&path)
 }
 
@@ -28,7 +44,17 @@ pub(crate) fn workspace_path(app: &AppHandle) -> CommandResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|directory| directory.join(WORKSPACE_FILE))
-        .map_err(|error| format!("Unable to resolve Hireloom app data directory: {error}"))
+        .map_err(|error| format!("Unable to resolve ResumeSmith app data directory: {error}"))
+}
+
+pub(crate) fn load_workspace_for_app(app: &AppHandle) -> CommandResult<Option<Workspace>> {
+    let path = workspace_path(app)?;
+    if !path.exists() {
+        if let Some(legacy) = legacy_app_data_file(&path, WORKSPACE_FILE) {
+            return load_workspace_from_path(&legacy);
+        }
+    }
+    load_workspace_from_path(&path)
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

@@ -105,10 +105,11 @@ fn maybe_verify_grounding(
 pub(crate) fn generate_resume_with_provider(
     app: &AppHandle,
     resume: &Resume,
+    custom_instructions: Option<&str>,
     cancel: &AiCancelFlag,
 ) -> CommandResult<AiProposal> {
     let settings = load_ai_settings_for_app(app)?;
-    let prompt = build_generation_prompt(resume)?;
+    let prompt = build_generation_prompt(resume, custom_instructions)?;
     let output = run_ai_prompt(
         app,
         &settings,
@@ -151,10 +152,11 @@ pub(crate) fn generate_resume_with_provider(
 pub(crate) fn generate_summary_options_with_provider(
     app: &AppHandle,
     resume: &Resume,
+    custom_instructions: Option<&str>,
     cancel: &AiCancelFlag,
 ) -> CommandResult<SummaryOptionsProposal> {
     let settings = load_ai_settings_for_app(app)?;
-    let prompt = build_summary_options_prompt(resume)?;
+    let prompt = build_summary_options_prompt(resume, custom_instructions)?;
     let output = run_ai_prompt(
         app,
         &settings,
@@ -167,14 +169,35 @@ pub(crate) fn generate_summary_options_with_provider(
     parse_summary_options_response(&output)
 }
 
+pub(crate) fn generate_skill_groups_with_provider(
+    app: &AppHandle,
+    resume: &Resume,
+    custom_instructions: Option<&str>,
+    cancel: &AiCancelFlag,
+) -> CommandResult<SkillGroupsProposal> {
+    let settings = load_ai_settings_for_app(app)?;
+    let (prompt, allowed_skills) = build_skill_groups_prompt(resume, custom_instructions)?;
+    let output = run_ai_prompt(
+        app,
+        &settings,
+        settings.primary_provider,
+        &settings.primary_model,
+        &prompt,
+        ReasoningEffort::Low,
+        cancel,
+    )?;
+    parse_skill_groups_response(&output, &allowed_skills)
+}
+
 pub(crate) fn tailor_experience_role_with_provider(
     app: &AppHandle,
     resume: &Resume,
     entry_id: &str,
+    custom_instructions: Option<&str>,
     cancel: &AiCancelFlag,
 ) -> CommandResult<RoleTailorProposal> {
     let settings = load_ai_settings_for_app(app)?;
-    let (prompt, source_facts) = build_role_tailor_prompt(resume, entry_id)?;
+    let (prompt, source_facts) = build_role_tailor_prompt(resume, entry_id, custom_instructions)?;
     let output = run_ai_prompt(
         app,
         &settings,
@@ -271,12 +294,21 @@ pub(crate) fn refine_accomplishment_with_provider(
     target: &AprTarget,
     questions: &[String],
     answers: &[AprQuestionAnswer],
+    feedback: Option<&str>,
+    current_rewrite: Option<&str>,
     cancel: &AiCancelFlag,
 ) -> CommandResult<AprRefinement> {
     validate_apr_target(target)?;
-    validate_apr_question_answers(questions, answers)?;
+    let has_feedback = feedback.is_some_and(|text| !text.trim().is_empty());
+    validate_apr_question_answers(questions, answers, has_feedback)?;
     let settings = load_ai_settings_for_app(app)?;
-    let prompt = build_apr_refinement_prompt(&target.role, &target.bullet, answers)?;
+    let prompt = build_apr_refinement_prompt(
+        &target.role,
+        &target.bullet,
+        answers,
+        feedback,
+        current_rewrite,
+    )?;
     let response = parse_apr_refinement_response(&run_ai_prompt(
         app,
         &settings,

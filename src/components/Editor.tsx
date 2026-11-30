@@ -15,9 +15,15 @@ import { ProjectsSection } from "./editor/ProjectsSection";
 import {
   CustomSectionsEditor,
   SkillsSection,
+  type SkillGroupingControls,
 } from "./editor/SkillsAndCustomSections";
 
-export { Field, type ChangeMeta, type EditorFocusRequest };
+export {
+  Field,
+  type ChangeMeta,
+  type EditorFocusRequest,
+  type SkillGroupingControls,
+};
 
 export function Editor({
   resume,
@@ -31,6 +37,7 @@ export function Editor({
   onPullExperienceFromLibrary,
   onSaveProjectToLibrary,
   onPullProjectFromLibrary,
+  skillGrouping,
   focusRequest,
 }: {
   resume: Resume;
@@ -38,12 +45,13 @@ export function Editor({
   onAi: () => void;
   onExample: () => void;
   onImportResume?: () => void;
-  onCoachBullet?: (target: AprTarget) => void;
+  onCoachBullet?: (target: AprTarget, presetFeedback?: string) => void;
   careerLibrary?: CareerLibrary;
   onSaveExperienceToLibrary?: (experienceId: string) => void;
   onPullExperienceFromLibrary?: (experienceId: string) => void;
   onSaveProjectToLibrary?: (projectId: string) => void;
   onPullProjectFromLibrary?: (projectId: string) => void;
+  skillGrouping?: SkillGroupingControls;
   focusRequest?: EditorFocusRequest | null;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -273,6 +281,7 @@ export function Editor({
             open={activeSection === "skills" || openSections.skills}
             onToggleSection={(e) => handleSectionToggle("skills", e)}
             onChange={onChange}
+            skillGrouping={skillGrouping}
           />
         );
 

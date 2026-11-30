@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {
   accents,
   estimatePageCount,
+  formatEducationDegree,
   formatYearMonth,
   normalizeExternalUrl,
   type Resume,
@@ -137,7 +138,7 @@ export function ResumePreview({
             key="summary"
             onClick={(e) => handleSurfaceClick(e, "summary")}
           >
-            {renderSectionHeader("Profile", "summary")}
+            {renderSectionHeader("Summary", "summary")}
             <p>{resume.summary}</p>
           </section>
         );
@@ -257,7 +258,13 @@ export function ResumePreview({
                   <h3>{entry.school || "School"}</h3>
                   <span>{entry.graduation}</span>
                 </div>
-                <p>{entry.degree}</p>
+                {(formatEducationDegree(entry) || entry.location.trim()) && (
+                  <p>
+                    {[formatEducationDegree(entry), entry.location.trim()]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
               </div>
             ))}
           </section>
@@ -310,19 +317,17 @@ export function ResumePreview({
             onClick={(e) => handleSurfaceClick(e, "skills")}
           >
             {renderSectionHeader("Skills", "skills")}
-            {groups.map((group) => (
-              <p className="skill-group-line" key={group.id}>
-                {group.category.trim() && (
-                  <strong>{group.category.trim()}: </strong>
-                )}
-                {group.items.filter((i) => i.trim()).join("  ·  ")}
-              </p>
-            ))}
-            {flat.length > 0 && (
-              <p className="skill-group-line">
-                {groups.length > 0 && <strong>Additional: </strong>}
-                {flat.join("  ·  ")}
-              </p>
+            {groups.length > 0 ? (
+              groups.map((group) => (
+                <p className="skill-group-line" key={group.id}>
+                  {group.category.trim() && (
+                    <strong>{group.category.trim()}: </strong>
+                  )}
+                  {group.items.filter((i) => i.trim()).join(", ")}
+                </p>
+              ))
+            ) : (
+              <p className="skill-group-line">{flat.join(", ")}</p>
             )}
           </section>
         );
@@ -432,16 +437,16 @@ export function ResumePreview({
               </button>
             )}
           </div>
+          {contactItems.length > 0 && (
+            <p className="resume-contact">
+              {renderInlineMetadata(contactItems, " | ")}
+            </p>
+          )}
           <p className="resume-headline">
             {resume.basics.headline || (
               <span className="placeholder">Your professional headline</span>
             )}
           </p>
-          {contactItems.length > 0 && (
-            <p className="resume-contact">
-              {renderInlineMetadata(contactItems, "  ·  ")}
-            </p>
-          )}
         </header>
         {resume.sectionOrder.map((key) => renderSection(key))}
         {isEmpty && (

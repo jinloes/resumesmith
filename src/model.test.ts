@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditResume } from "./audit";
+import { auditResume, findBulletAtsIssues } from "./audit";
 import { computeWordDiff } from "./diff";
 import { createDocxBytes } from "./docxExport";
 import {
@@ -8,12 +8,14 @@ import {
   applyPartialProposal,
   applyProposal,
   applyRoleTailorProposal,
+  applySkillGroupsProposal,
   buildTailoredResumeFromLibrary,
   countPdfPages,
   createResume,
   defaultProposalSelection,
   documentFilename,
   exampleResume,
+  findUngroupedSkills,
   formatYearMonth,
   initialWorkspace,
   isExperienceOutOfSync,
@@ -26,9 +28,11 @@ import {
   pullExperienceFromLibrary,
   restoreJobKeyword,
   resumeReadiness,
+  resumeTotalSkillCount,
   skipJobKeyword,
   syncResumeToCareerLibrary,
   validateProposal,
+  validateSkillGroupsProposal,
   validateAprAnalysis,
   validateAprQuestionAnswers,
   validateAprRefinement,
@@ -419,7 +423,7 @@ describe("local feedback", () => {
   it("creates safe, bounded export filenames", () => {
     expect(documentFilename("../../my:resume", "pdf")).toBe("my-resume.pdf");
     expect(documentFilename("My Resume", "docx")).toBe("My-Resume.docx");
-    expect(documentFilename("你好", "pdf")).toBe("hireloom-resume.pdf");
+    expect(documentFilename("你好", "pdf")).toBe("resumesmith-resume.pdf");
     expect(documentFilename("x".repeat(300), "json").length).toBe(75);
   });
 
@@ -510,7 +514,7 @@ describe("local feedback", () => {
           projects: [
             {
               id: "proj-1",
-              name: "Hireloom",
+              name: "ResumeSmith",
               role: "Author",
               url: "https://example.com/hireloom",
               startDate: "2025-01",
@@ -591,6 +595,68 @@ describe("local feedback", () => {
     expect(report.items.find((i) => i.id === "date-consistency")?.status).toBe(
       "warn",
     );
+    expect(
+      report.items.find((i) => i.id === "ats-friendly-bullets")?.status,
+    ).toBe("pass");
+  });
+
+  it("flags ATS-unfriendly highlight bullet formatting while passing clean plain-text highlights", () => {
+    expect(
+      findBulletAtsIssues(
+        "Reduced cloud spend by 32% ($140k/yr) across 12 services using AWS Graviton — zero downtime.",
+      ),
+    ).toEqual([]);
+    expect(findBulletAtsIssues("• Built **distributed** services 🚀")).toEqual([
+      "manual bullet prefix",
+      "Markdown syntax",
+      "emojis, arrows, or decorative symbols",
+    ]);
+    expect(
+      findBulletAtsIssues(
+        "Shipped billing API\nSee https://example.com/spec | Java | Kafka | AWS",
+      ),
+    ).toEqual([
+      "embedded line breaks or tabs",
+      "raw URL",
+      "pipe-separated columns",
+    ]);
+    expect(findBulletAtsIssues("Improved latency\u200Bby 40%")).toEqual([
+      "hidden control characters",
+    ]);
+
+    const resume = exampleResume();
+    expect(
+      auditResume(resume).items.find((i) => i.id === "ats-friendly-bullets")
+        ?.status,
+    ).toBe("pass");
+
+    resume.experience[0].bullets[0] =
+      "• Led **checkout** redesign 🚀 for https://example.com";
+    const check = auditResume(resume).items.find(
+      (i) => i.id === "ats-friendly-bullets",
+    );
+    expect(check?.status).toBe("warn");
+    expect(check?.detail).toContain("manual bullet prefix");
+    expect(check?.detail).toContain("Markdown syntax");
+    expect(check?.detail).toContain("raw URL");
+    expect(check?.findings).toHaveLength(1);
+    expect(check?.findings?.[0]).toMatchObject({
+      section: "experience",
+      entryId: resume.experience[0].id,
+      location: expect.stringContaining("Highlight 1.1"),
+      reason: expect.stringContaining("manual bullet prefix"),
+    });
+
+    resume.experience[0].bullets[0] = "A".repeat(245);
+    const lengthCheck = auditResume(resume).items.find(
+      (i) => i.id === "bullet-length",
+    );
+    expect(lengthCheck?.status).toBe("warn");
+    expect(lengthCheck?.findings?.[0]).toMatchObject({
+      section: "experience",
+      entryId: resume.experience[0].id,
+      reason: "245 chars (max 220)",
+    });
   });
 
   it("syncs items to Career Library, detects drift, pulls updates, and builds variants", () => {
@@ -601,7 +667,7 @@ describe("local feedback", () => {
       projects: [
         {
           id: "proj-1",
-          name: "Hireloom",
+          name: "ResumeSmith",
           subtitle: "Creator",
           url: "github.com/jinloes/hireloom",
           startDate: "2025-01",
@@ -804,7 +870,7 @@ describe("local feedback", () => {
     expect(countPdfPages(fakePdf)).toBe(2);
 
     window.localStorage.setItem(
-      "hireloom.ui-prefs.v1",
+      "resumesmith.ui-prefs.v1",
       JSON.stringify({
         theme: "dark",
         editorWidthPct: 95,
@@ -830,7 +896,7 @@ describe("local feedback", () => {
     resume.projects = [
       {
         id: "proj-1",
-        name: "Hireloom",
+        name: "ResumeSmith",
         subtitle: "Creator",
         url: "https://github.com/jinloes/hireloom",
         startDate: "2024-01",
@@ -852,6 +918,173 @@ describe("local feedback", () => {
     expect(ascii).toContain("word/_rels/document.xml.rels");
     const lines = await extractDocxLines(docxBytes);
     expect(lines.join("\n")).toContain("alexmorgan.design");
-    expect(lines.join("\n")).toContain("Hireloom");
+    expect(lines.join("\n")).toContain("ResumeSmith");
+  });
+
+  it("validates and applies AI skill groups while keeping the skills list as source of truth", async () => {
+    const resume = exampleResume();
+    resume.skills = [
+      "TypeScript",
+      "Rust",
+      "React",
+      "PostgreSQL",
+      "AWS",
+      "Docker",
+    ];
+
+    const proposal = validateSkillGroupsProposal(
+      {
+        groups: [
+          { category: "Languages", items: ["Rust", "TypeScript"] },
+          { category: "Frontend & Data", items: ["React", "PostgreSQL"] },
+          { category: "Cloud & DevOps", items: ["AWS", "Docker"] },
+        ],
+        formattingSuggestions: [
+          {
+            skill: "PostgreSQL",
+            suggested: "PostgreSQL (SQL)",
+            reason: "Matches SQL ATS queries.",
+          },
+        ],
+        relevanceFeedback: [
+          {
+            skill: "Docker",
+            relevance: "low",
+            reason: "Not mentioned in target job description.",
+          },
+        ],
+        notes: ["Grouped for quick recruiter scanning."],
+      },
+      resume.skills,
+    );
+    expect(proposal.groups).toHaveLength(3);
+    expect(proposal.formattingSuggestions).toHaveLength(1);
+    expect(proposal.relevanceFeedback).toHaveLength(1);
+
+    expect(() =>
+      validateSkillGroupsProposal(
+        {
+          groups: [{ category: "Languages", items: ["Rust", "Kubernetes"] }],
+          notes: [],
+        },
+        resume.skills,
+      ),
+    ).toThrow(/Kubernetes/);
+
+    const applied = applySkillGroupsProposal(resume, proposal);
+    expect(applied.skills).toEqual(resume.skills);
+    expect(applied.skillGroups).toHaveLength(3);
+    expect(resumeTotalSkillCount(applied)).toBe(6);
+    expect(findUngroupedSkills(applied)).toEqual([]);
+
+    const appliedWithEdits = applySkillGroupsProposal(resume, proposal, {
+      applyFormattingSkills: ["PostgreSQL"],
+      removeSkills: ["Docker"],
+    });
+    expect(appliedWithEdits.skills).toContain("PostgreSQL (SQL)");
+    expect(appliedWithEdits.skills).not.toContain("Docker");
+    expect(appliedWithEdits.skillGroups[1].items).toContain("PostgreSQL (SQL)");
+    expect(appliedWithEdits.skillGroups[2].items).toEqual(["AWS"]);
+
+    const withNewSkill = {
+      ...applied,
+      skills: [...applied.skills, "GraphQL"],
+    };
+    expect(findUngroupedSkills(withNewSkill)).toEqual(["GraphQL"]);
+    expect(resumeTotalSkillCount(withNewSkill)).toBe(7);
+
+    // DOCX renders skillGroups instead of duplicating flat skills under "Additional:"
+    const docxBytes = await createDocxBytes(applied);
+    const docxText = (await extractDocxLines(docxBytes)).join("\n");
+    expect(docxText).toContain("Languages: Rust, TypeScript");
+    expect(docxText).not.toContain("Additional:");
+  });
+
+  it("supports education degree type and location with backward-compatible defaults and DOCX output", async () => {
+    const resume = exampleResume();
+    resume.education[0].degreeType = "B.S.";
+    resume.education[0].degree = "Computer Science";
+    resume.education[0].location = "San Luis Obispo, CA";
+    const docxBytes = await createDocxBytes(resume);
+    const docxText = (await extractDocxLines(docxBytes)).join("\n");
+    expect(docxText).toContain(
+      "B.S. in Computer Science · San Luis Obispo, CA",
+    );
+    expect(
+      auditResume(resume).items.find((i) => i.id === "education-degree-type")
+        ?.status,
+    ).toBe("pass");
+
+    // Existing saved workspaces without education.degreeType or location still parse cleanly
+    const ws = initialWorkspace();
+    const withoutLocation = {
+      ...ws,
+      resumes: [
+        {
+          ...ws.resumes[0],
+          education: [
+            {
+              id: "edu-legacy",
+              school: "Legacy College",
+              degree: "B.A.",
+              graduation: "2018",
+            },
+          ],
+        },
+      ],
+    };
+    const parsed = parseWorkspace(JSON.stringify(withoutLocation));
+    expect(parsed.resumes[0].education[0].degreeType).toBe("");
+    expect(parsed.resumes[0].education[0].location).toBe("");
+  });
+
+  it("normalizes full month names to 3-letter abbreviations and flags ATS hygiene items in audit", () => {
+    expect(formatYearMonth("2011-01")).toBe("Jan 2011");
+    expect(formatYearMonth("January 2011")).toBe("Jan 2011");
+    expect(formatYearMonth("June 2012")).toBe("Jun 2012");
+    expect(formatYearMonth("Sept. 2019")).toBe("Sep 2019");
+    expect(formatYearMonth("Present")).toBe("Present");
+
+    const resume = exampleResume();
+    resume.basics.headline =
+      "Staff engineer building distributed platforms. Passionate about cloud systems and developer productivity.";
+    resume.summary =
+      "Backend engineer with 15 years of experience. Looking for a new position working on backend platforms.";
+    resume.education[0].degree = "Computer Science";
+    resume.experience.push({
+      id: "old-role",
+      role: "Software Engineer",
+      company: "Legacy Corp",
+      location: "San Francisco, CA",
+      startDate: "January 2011",
+      endDate: "June 2012",
+      bullets: [
+        "Built DLP and CSPM pipelines for enterprise cloud accounts.",
+        "Migrated search indexing pipelines to Solr.",
+        "Added caching layers with Redis across core endpoints.",
+        "Maintained authentication services using Spring Security.",
+      ],
+    });
+
+    const report = auditResume(resume);
+    expect(report.items.find((i) => i.id === "headline")?.status).toBe("warn");
+    expect(report.items.find((i) => i.id === "summary-filler")?.status).toBe(
+      "warn",
+    );
+    expect(
+      report.items.find((i) => i.id === "education-degree-type")?.status,
+    ).toBe("warn");
+    expect(
+      report.items.find((i) => i.id === "contact-location-phone")?.status,
+    ).toBe("info");
+    expect(
+      report.items.find((i) => i.id === "older-role-balance")?.status,
+    ).toBe("info");
+    const acronymCheck = report.items.find((i) => i.id === "acronym-expansion");
+    expect(acronymCheck?.status).toBe("info");
+    expect(acronymCheck?.detail).toContain("Data Loss Prevention (DLP)");
+    expect(acronymCheck?.detail).toContain(
+      "Cloud Security Posture Management (CSPM)",
+    );
   });
 });

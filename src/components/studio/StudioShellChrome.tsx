@@ -34,8 +34,8 @@ export function LoadingScreen({
 }) {
   return (
     <main className="loading-screen">
-      <img src="/hireloom.svg" width="60" height="60" alt="" />
-      <h1>Hireloom</h1>
+      <img src="/resumesmith.svg" width="60" height="60" alt="" />
+      <h1>ResumeSmith</h1>
       {loadError ? (
         <div className="load-error" role="alert">
           <h2>We couldn't open your workspace.</h2>
@@ -101,9 +101,9 @@ export function StudioSidebar({
             onSetView("studio");
           }}
         >
-          <img src="/hireloom.svg" alt="" />
+          <img src="/resumesmith.svg" alt="" />
           <span className="sidebar-text">
-            hireloom<span className="brand-period">.</span>
+            resumesmith<span className="brand-period">.</span>
           </span>
         </a>
         <button
@@ -225,7 +225,7 @@ export function StudioSidebar({
         </div>
         {!collapsed && (
           <p className="sidebar-version">
-            HIRELOOM <span>v0.2</span>
+            RESUMESMITH <span>v0.2</span>
           </p>
         )}
       </div>

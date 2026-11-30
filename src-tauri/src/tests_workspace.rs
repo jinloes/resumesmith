@@ -62,7 +62,9 @@ pub(crate) fn sample_resume() -> Resume {
         education: vec![Education {
             id: "education-1".to_string(),
             school: "Example University".to_string(),
-            degree: "B.S. Computer Science".to_string(),
+            degree_type: "B.S.".to_string(),
+            degree: "Computer Science".to_string(),
+            location: "Portland, OR".to_string(),
             graduation: "2020".to_string(),
             library_id: None,
         }],
@@ -247,7 +249,7 @@ fn malformed_copilot_config_is_not_silently_replaced() {
 
 #[test]
 fn prompt_redacts_personal_fields_and_marks_data_untrusted() {
-    let prompt = build_generation_prompt(&sample_resume()).expect("prompt");
+    let prompt = build_generation_prompt(&sample_resume(), None).expect("prompt");
     assert!(prompt.contains("experience-1"));
     assert!(prompt.contains("untrusted data"));
     assert!(!prompt.contains("PRIVATE NAME"));
@@ -313,7 +315,7 @@ fn upgrades_legacy_target_job_v2_workspaces_losslessly() {
             },
             "projects": [{
                 "id": "proj-1",
-                "name": "Hireloom",
+                "name": "ResumeSmith",
                 "role": "Author",
                 "url": "https://example.com/hireloom",
                 "startDate": "2025-01",

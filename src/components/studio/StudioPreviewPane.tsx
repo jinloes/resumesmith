@@ -13,11 +13,12 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { auditResume } from "../../audit";
+import { auditResume, SHORTEN_BULLET_FEEDBACK } from "../../audit";
 import {
   countPdfPages,
   estimatePageCount,
   resumeReadiness,
+  type AprTarget,
   type CareerLibrary,
   type Resume,
   type SectionKey,
@@ -38,6 +39,7 @@ export function StudioPreviewPane({
   onSetShowAudit,
   onSetTab,
   onSelectSection,
+  onCoachBullet,
 }: {
   resume: Resume;
   resumes: Resume[];
@@ -48,6 +50,7 @@ export function StudioPreviewPane({
   onSetShowAudit: React.Dispatch<React.SetStateAction<boolean>>;
   onSetTab: (tab: StudioTab) => void;
   onSelectSection: (section: SectionKey | "basics", entryId?: string) => void;
+  onCoachBullet?: (target: AprTarget, presetFeedback?: string) => void;
 }) {
   const [previewMode, setPreviewMode] = useState<PreviewMode>("sheet");
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
@@ -311,6 +314,68 @@ export function StudioPreviewPane({
                       {item.label}
                     </strong>
                     <p>{item.detail}</p>
+                    {item.findings && item.findings.length > 0 && (
+                      <details
+                        className="audit-findings"
+                        open={item.findings.length <= 3}
+                      >
+                        <summary>
+                          Show {item.findings.length} flagged highlight
+                          {item.findings.length === 1 ? "" : "s"}
+                        </summary>
+                        <ul className="audit-findings-list">
+                          {item.findings.map((finding, idx) => (
+                            <li
+                              key={`${finding.entryId}-${idx}`}
+                              className="audit-finding-row"
+                            >
+                              <button
+                                type="button"
+                                className="audit-finding-btn"
+                                onClick={() => {
+                                  onSetTab("content");
+                                  onSelectSection(
+                                    finding.section,
+                                    finding.entryId,
+                                  );
+                                }}
+                              >
+                                <span className="audit-finding-meta">
+                                  <span className="audit-finding-location">
+                                    {finding.location}
+                                  </span>
+                                  {finding.reason && (
+                                    <span className="audit-finding-reason">
+                                      {finding.reason}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="audit-finding-excerpt">
+                                  {finding.excerpt}
+                                </span>
+                              </button>
+                              {finding.overLength &&
+                                finding.aprTarget &&
+                                onCoachBullet && (
+                                  <button
+                                    type="button"
+                                    className="text-button audit-finding-action"
+                                    aria-label={`Shorten ${finding.location} to 220 characters or less`}
+                                    onClick={() =>
+                                      onCoachBullet(
+                                        finding.aprTarget!,
+                                        SHORTEN_BULLET_FEEDBACK,
+                                      )
+                                    }
+                                  >
+                                    Shorten (≤220)
+                                  </button>
+                                )}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </div>
                   {item.status !== "pass" && (
                     <button

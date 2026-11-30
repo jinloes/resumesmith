@@ -55,6 +55,8 @@ export function CopilotPanel({
   busy,
   consent,
   onConsent,
+  tailorInstructions = "",
+  onTailorInstructions,
   onRefresh,
   onLogin,
   onGenerate,
@@ -87,6 +89,8 @@ export function CopilotPanel({
   onDiscardApr,
   aprAnswers,
   onAprAnswer,
+  aprFeedback = "",
+  onAprFeedback,
   aprRefinementConsent,
   onAprRefinementConsent,
   onRefineApr,
@@ -109,6 +113,8 @@ export function CopilotPanel({
   busy: AiBusyKind;
   consent: boolean;
   onConsent: (value: boolean) => void;
+  tailorInstructions?: string;
+  onTailorInstructions?: (value: string) => void;
   onRefresh: () => void;
   onLogin: () => void;
   onGenerate: () => void;
@@ -141,6 +147,8 @@ export function CopilotPanel({
   onDiscardApr: () => void;
   aprAnswers: string[];
   onAprAnswer: (index: number, value: string) => void;
+  aprFeedback?: string;
+  onAprFeedback?: (value: string) => void;
   aprRefinementConsent: boolean;
   onAprRefinementConsent: (value: boolean) => void;
   onRefineApr: () => void;
@@ -368,13 +376,65 @@ export function CopilotPanel({
               onFocusKeywordInApr={handleFocusKeywordInApr}
             />
           )}
+          {onTailorInstructions && (
+            <div className="refinement-feedback-block">
+              <Field
+                label="Refinement feedback (optional)"
+                value={tailorInstructions}
+                onChange={onTailorInstructions}
+                multiline
+                rows={2}
+                maxLength={2_000}
+                placeholder="e.g. Make it less jargony for hiring managers and recruiters, focus on business impact…"
+                hint="Applies style, audience, or emphasis preferences to tailoring, summary angles, and single-role rewrites without inventing facts."
+              />
+              <div
+                className="feedback-preset-row"
+                role="group"
+                aria-label="Quick tailoring feedback presets"
+              >
+                {[
+                  {
+                    label: "Less jargon (recruiter-friendly)",
+                    text: "Make it less jargony and more accessible for hiring managers and recruiters.",
+                  },
+                  {
+                    label: "More concise",
+                    text: "Make the wording tighter and more concise.",
+                  },
+                  {
+                    label: "Business impact",
+                    text: "Emphasize business and user impact over low-level implementation details.",
+                  },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="feedback-preset-chip"
+                    onClick={() => {
+                      const trimmed = tailorInstructions.trim();
+                      if (trimmed.includes(preset.text)) return;
+                      onTailorInstructions(
+                        trimmed ? `${trimmed} ${preset.text}` : preset.text,
+                      );
+                    }}
+                  >
+                    + {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="privacy-note">
             <ShieldCheck size={19} />
             <p>
               Your contact fields and personal URLs stay out of the prompt.
-              Summary, work history, projects, education, skills, headline, and
-              job description are sent to {activeProviderLabel} only when you
-              ask.
+              Summary, work history, projects, education, skills, headline, job
+              description
+              {tailorInstructions.trim()
+                ? ", and your refinement feedback"
+                : ""}{" "}
+              are sent to {activeProviderLabel} only when you ask.
             </p>
           </div>
           <label className="consent-check">
@@ -528,6 +588,8 @@ export function CopilotPanel({
           onDiscardApr={onDiscardApr}
           aprAnswers={aprAnswers}
           onAprAnswer={onAprAnswer}
+          aprFeedback={aprFeedback}
+          onAprFeedback={onAprFeedback}
           aprRefinementConsent={aprRefinementConsent}
           onAprRefinementConsent={onAprRefinementConsent}
           onRefineApr={onRefineApr}

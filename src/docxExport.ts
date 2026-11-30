@@ -1,5 +1,6 @@
 import {
   accents,
+  formatEducationDegree,
   formatYearMonth,
   normalizeExternalUrl,
   type Resume,
@@ -117,11 +118,23 @@ function buildDocumentXml(resume: Resume): {
       { text: resume.basics.website, link: true },
       { text: resume.basics.github, link: true },
     ],
-    "  ·  ",
+    " | ",
     smallHalfPt,
   );
 
-  if (resume.basics.headline.trim()) {
+  const hasHeadline = Boolean(resume.basics.headline.trim());
+
+  if (contactRuns.length > 0) {
+    paragraphs.push(
+      renderParagraph(contactRuns, {
+        spaceBefore: 0,
+        spaceAfter: hasHeadline ? 40 : 120,
+        borderBottomColor: hasHeadline ? undefined : accentHex,
+      }),
+    );
+  }
+
+  if (hasHeadline) {
     paragraphs.push(
       renderParagraph(
         [
@@ -133,20 +146,10 @@ function buildDocumentXml(resume: Resume): {
         ],
         {
           spaceBefore: 0,
-          spaceAfter: contactRuns.length ? 40 : 120,
-          borderBottomColor: contactRuns.length ? undefined : accentHex,
+          spaceAfter: 120,
+          borderBottomColor: accentHex,
         },
       ),
-    );
-  }
-
-  if (contactRuns.length > 0) {
-    paragraphs.push(
-      renderParagraph(contactRuns, {
-        spaceBefore: 0,
-        spaceAfter: 120,
-        borderBottomColor: accentHex,
-      }),
     );
   }
 
@@ -155,7 +158,7 @@ function buildDocumentXml(resume: Resume): {
       renderParagraph(
         [
           {
-            text: title,
+            text: title.toUpperCase(),
             bold: true,
             color: accentHex,
             sizeHalfPt: bodyHalfPt,
@@ -166,13 +169,14 @@ function buildDocumentXml(resume: Resume): {
           styleId: "Heading1",
           spaceBefore: sectionGapBefore,
           spaceAfter: 60,
+          borderBottomColor: "D3DBD8",
           keepNext: true,
         },
       ),
     );
   };
 
-  const pushBullet = (text: string) => {
+  const pushBullet = (text: string, keepNext = false) => {
     paragraphs.push(
       renderParagraph(
         [
@@ -184,6 +188,7 @@ function buildDocumentXml(resume: Resume): {
           spaceBefore: 0,
           spaceAfter: 30,
           lineTwips,
+          keepNext,
         },
       ),
     );
@@ -193,7 +198,7 @@ function buildDocumentXml(resume: Resume): {
     switch (key) {
       case "summary": {
         if (!resume.summary.trim()) return;
-        pushSectionHeading("Profile");
+        pushSectionHeading("Summary");
         paragraphs.push(
           renderParagraph(
             [
@@ -261,9 +266,11 @@ function buildDocumentXml(resume: Resume): {
               ),
             );
           }
-          for (const bullet of entry.bullets) {
-            if (bullet.trim()) pushBullet(bullet);
-          }
+          const visibleBullets = entry.bullets.filter((b) => b.trim());
+          visibleBullets.forEach((bullet, bIdx) => {
+            // Keep at least the first two bullets attached to the role header across page breaks
+            pushBullet(bullet, bIdx === 0 && visibleBullets.length >= 2);
+          });
         });
         return;
       }
@@ -355,12 +362,15 @@ function buildDocumentXml(resume: Resume): {
               },
             ),
           );
-          if (entry.degree.trim()) {
+          const details = [formatEducationDegree(entry), entry.location.trim()]
+            .filter(Boolean)
+            .join(" · ");
+          if (details) {
             paragraphs.push(
               renderParagraph(
                 [
                   {
-                    text: entry.degree.trim(),
+                    text: details,
                     sizeHalfPt: bodyHalfPt,
                     color: "303C39",
                   },
@@ -427,48 +437,39 @@ function buildDocumentXml(resume: Resume): {
         const flat = resume.skills.map((s) => s.trim()).filter(Boolean);
         if (!groups.length && !flat.length) return;
         pushSectionHeading("Skills");
-        for (const group of groups) {
-          const items = group.items.map((i) => i.trim()).filter(Boolean);
-          if (!items.length && !group.category.trim()) continue;
+        if (groups.length > 0) {
+          for (const group of groups) {
+            const items = group.items.map((i) => i.trim()).filter(Boolean);
+            if (!items.length && !group.category.trim()) continue;
+            paragraphs.push(
+              renderParagraph(
+                [
+                  ...(group.category.trim()
+                    ? [
+                        {
+                          text: `${group.category.trim()}: `,
+                          bold: true,
+                          sizeHalfPt: bodyHalfPt,
+                          color: "303C39",
+                        },
+                      ]
+                    : []),
+                  {
+                    text: items.join(", "),
+                    sizeHalfPt: bodyHalfPt,
+                    color: "303C39",
+                  },
+                ],
+                { spaceBefore: 0, spaceAfter: 40, lineTwips },
+              ),
+            );
+          }
+        } else if (flat.length > 0) {
           paragraphs.push(
             renderParagraph(
               [
-                ...(group.category.trim()
-                  ? [
-                      {
-                        text: `${group.category.trim()}: `,
-                        bold: true,
-                        sizeHalfPt: bodyHalfPt,
-                        color: "303C39",
-                      },
-                    ]
-                  : []),
                 {
-                  text: items.join("  ·  "),
-                  sizeHalfPt: bodyHalfPt,
-                  color: "303C39",
-                },
-              ],
-              { spaceBefore: 0, spaceAfter: 40, lineTwips },
-            ),
-          );
-        }
-        if (flat.length > 0) {
-          paragraphs.push(
-            renderParagraph(
-              [
-                ...(groups.length > 0
-                  ? [
-                      {
-                        text: "Additional: ",
-                        bold: true,
-                        sizeHalfPt: bodyHalfPt,
-                        color: "303C39",
-                      },
-                    ]
-                  : []),
-                {
-                  text: flat.join("  ·  "),
+                  text: flat.join(", "),
                   sizeHalfPt: bodyHalfPt,
                   color: "303C39",
                 },

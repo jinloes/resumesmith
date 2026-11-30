@@ -18,7 +18,7 @@ fn shared_http_client() -> Result<&'static Client, String> {
         .get_or_init(|| {
             Client::builder()
                 .redirect(Policy::none())
-                .user_agent("Hireloom/0.2")
+                .user_agent("ResumeSmith/0.2")
                 .build()
                 .map_err(|error| format!("Unable to initialize HTTP client: {error}"))
         })

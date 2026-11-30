@@ -1,4 +1,4 @@
-import { CheckCheck, Sparkles, X } from "lucide-react";
+import { CheckCheck, CheckSquare, Sparkles, Square, X } from "lucide-react";
 import {
   PROVIDER_LABELS,
   type AiProposal,
@@ -88,6 +88,32 @@ export function RewriteProposalsSection({
         arr.some(Boolean),
       )
     : true;
+
+  const proposalCounts = (() => {
+    if (!proposalSelection) return { selected: 0, total: 0 };
+    const allFlags = [
+      proposalSelection.summary,
+      ...Object.values(proposalSelection.experienceBullets).flat(),
+      ...Object.values(proposalSelection.projectBullets).flat(),
+    ];
+    return {
+      selected: allFlags.filter(Boolean).length,
+      total: allFlags.length,
+    };
+  })();
+
+  const setAllProposalSelection = (value: boolean) => {
+    if (!proposalSelection) return;
+    const mapRecord = (rec: Record<string, boolean[]>) =>
+      Object.fromEntries(
+        Object.entries(rec).map(([id, flags]) => [id, flags.map(() => value)]),
+      );
+    onChangeProposalSelection({
+      summary: value,
+      experienceBullets: mapRecord(proposalSelection.experienceBullets),
+      projectBullets: mapRecord(proposalSelection.projectBullets),
+    });
+  };
 
   return (
     <>
@@ -193,7 +219,15 @@ export function RewriteProposalsSection({
                               onChangeRoleSelection(next);
                             }}
                           >
-                            {included ? "Included" : "Keep original"}
+                            {included ? (
+                              <>
+                                <CheckSquare size={12} /> Included
+                              </>
+                            ) : (
+                              <>
+                                <Square size={12} /> Keep original
+                              </>
+                            )}
                           </button>
                         )}
                       </div>
@@ -256,6 +290,32 @@ export function RewriteProposalsSection({
           {proposal.verificationWarning && (
             <p className="inline-error">{proposal.verificationWarning}</p>
           )}
+          {proposalSelection && proposalCounts.total > 1 && (
+            <div className="proposal-bulk-bar">
+              <span className="proposal-bulk-count">
+                {proposalCounts.selected} of {proposalCounts.total} suggestions
+                selected
+              </span>
+              <div className="proposal-bulk-actions">
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={proposalCounts.selected === proposalCounts.total}
+                  onClick={() => setAllProposalSelection(true)}
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={proposalCounts.selected === 0}
+                  onClick={() => setAllProposalSelection(false)}
+                >
+                  Keep all original
+                </button>
+              </div>
+            </div>
+          )}
           <div className="proposal-item-header">
             <h3>Summary</h3>
             {proposalSelection && (
@@ -271,7 +331,15 @@ export function RewriteProposalsSection({
                   })
                 }
               >
-                {proposalSelection.summary ? "Included" : "Keep original"}
+                {proposalSelection.summary ? (
+                  <>
+                    <CheckSquare size={12} /> Included
+                  </>
+                ) : (
+                  <>
+                    <Square size={12} /> Keep original
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -332,7 +400,15 @@ export function RewriteProposalsSection({
                                 )
                               }
                             >
-                              {included ? "Included" : "Keep original"}
+                              {included ? (
+                                <>
+                                  <CheckSquare size={12} /> Included
+                                </>
+                              ) : (
+                                <>
+                                  <Square size={12} /> Keep original
+                                </>
+                              )}
                             </button>
                           )}
                         </div>
@@ -390,7 +466,15 @@ export function RewriteProposalsSection({
                                 )
                               }
                             >
-                              {included ? "Included" : "Keep original"}
+                              {included ? (
+                                <>
+                                  <CheckSquare size={12} /> Included
+                                </>
+                              ) : (
+                                <>
+                                  <Square size={12} /> Keep original
+                                </>
+                              )}
                             </button>
                           )}
                         </div>

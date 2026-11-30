@@ -1,4 +1,4 @@
-# Hireloom Code Map
+# ResumeSmith Code Map
 
 This map answers "where does this behavior live?" Production `.ts`, `.tsx`,
 `.rs`, and `.css` modules aim to stay near or under ~20 KB along natural domain
@@ -14,67 +14,69 @@ responsibilities change.
 | `index.html`            | Browser/Tauri webview HTML shell and application metadata                                                      |
 | `src/main.tsx`          | React root and Strict Mode entry point                                                                         |
 | `src/App.tsx`           | Top-level studio shell orchestration, document/history state, Career Library wiring, and hook/pane composition |
-| `src-tauri/src/main.rs` | Native binary entry point; delegates to `hireloom_lib::run`                                                    |
+| `src-tauri/src/main.rs` | Native binary entry point; delegates to `resumesmith_lib::run`                                                 |
 | `src-tauri/src/lib.rs`  | Tauri application builder, managed state, IPC command handlers, and module wiring                              |
 
 ## Frontend domain, hooks, and document I/O
 
-| Location                            | Responsibility                                                                                                          |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `src/model.ts`                      | Public domain barrel re-exporting all schemas, types, helpers, and builders from `src/model/*`                          |
-| `src/model/schemas.ts`              | Zod Workspace v2 persistence schemas, v1→v2 upgrade, limits, resume/entry factories, and sample resume                  |
-| `src/model/ai.ts`                   | AI provider settings/status, whole-resume & single-role proposals, APR review/refinement schemas, and target validators |
-| `src/model/library.ts`              | Master Career Library schemas, resume-to-library item synchronization, and tailored variant builder                     |
-| `src/model/analysis.ts`             | Keyword triage helpers, URL normalization, page-count estimation, exact PDF page counting, and filenames                |
-| `src/keywords.ts`                   | Curated + dynamic job-description keyword extraction and phrase-boundary matching across all resume sections            |
-| `src/audit.ts`                      | Deterministic local resume quality checks across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment  |
-| `src/diff.ts`                       | Bounded LCS word-level diffing for inline review of AI rewrites and variant comparison                                  |
-| `src/uiPreferences.ts`              | Validated `localStorage` persistence (`hireloom.ui-prefs.v1`) for theme, split width, zoom, and sidebar preferences     |
-| `src/useWorkspace.ts`               | Initial load (with v1 upgrade), identity-cached dirty checks, serialized debounced autosave, and close protection       |
-| `src/hooks/useStudioAiWorkflows.ts` | Studio AI provider status/settings/keys, cancellable rewrite/APR workflows, and selective proposal application          |
-| `src/hooks/useResumeDocumentIo.ts`  | Lazy-loaded PDF/DOCX/JSON backup export and JSON/PDF/DOCX import (+ cancellable AI cleanup) workflow hook               |
-| `src/platform.ts`                   | Runtime adapter: validated Tauri IPC (including `cancel_ai_request`) on desktop and isolated `localStorage` in browser  |
-| `src/ResumeDocument.tsx`            | Lazy-loaded React PDF document, embedded fonts, external `http(s)` links, A4/US Letter & density pagination             |
-| `src/docxExport.ts`                 | Lazy-loaded local single-column OpenXML (`.docx`) document, hyperlink relationship, & style builder                     |
-| `src/docx/zipArchive.ts`            | OpenXML run/hyperlink/paragraph XML serializers, `_rels/document.xml.rels`, XML sanitization, and local ZIP writer      |
-| `src/resumeImport.ts`               | Lazy-loaded PDF/DOCX resume import orchestrator and optional AI-assisted section mapping redactor/merger                |
-| `src/import/extractText.ts`         | Local `.pdf` (`pdfjs-dist` `'self'` worker) and `.docx` (bounded ZIP/XML) line extraction                               |
-| `src/import/parseSections.ts`       | Deterministic resume section heading detection, contact/URL extraction, and heuristic draft parser                      |
-| `src/vite-env.d.ts`                 | Vite client type declarations                                                                                           |
+| Location                            | Responsibility                                                                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `src/model.ts`                      | Public domain barrel re-exporting all schemas, types, helpers, and builders from `src/model/*`                                   |
+| `src/model/schemas.ts`              | Zod Workspace v2 persistence schemas, v1→v2 upgrade, limits, resume/entry factories, and sample resume                           |
+| `src/model/ai.ts`                   | AI provider settings/status, whole-resume & single-role proposals, APR review/refinement schemas, and target validators          |
+| `src/model/library.ts`              | Master Career Library schemas, resume-to-library item synchronization, and tailored variant builder                              |
+| `src/model/analysis.ts`             | Keyword triage helpers, URL normalization, page-count estimation, exact PDF page counting, and filenames                         |
+| `src/keywords.ts`                   | Curated + dynamic job-description keyword extraction and phrase-boundary matching across all resume sections                     |
+| `src/audit.ts`                      | Deterministic local resume quality checks across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment           |
+| `src/diff.ts`                       | Bounded LCS word-level diffing for inline review of AI rewrites and variant comparison                                           |
+| `src/uiPreferences.ts`              | Validated `localStorage` persistence (`resumesmith.ui-prefs.v1`) for theme, split width, zoom, and sidebar preferences           |
+| `src/useWorkspace.ts`               | Initial load (with v1 upgrade), identity-cached dirty checks, serialized debounced autosave, and close protection                |
+| `src/hooks/useStudioAiWorkflows.ts` | Studio AI provider status/settings/keys, cancellable rewrite/APR workflows, and selective proposal application                   |
+| `src/hooks/useResumeDocumentIo.ts`  | Lazy-loaded PDF/DOCX/JSON backup export and JSON/PDF/DOCX import (+ cancellable AI cleanup) workflow hook                        |
+| `src/platform.ts`                   | Runtime adapter: validated Tauri IPC (including `cancel_ai_request`) on desktop and isolated `localStorage` in browser           |
+| `src/ResumeDocument.tsx`            | Lazy-loaded React PDF document, embedded fonts, external `http(s)` links, A4/US Letter & density pagination                      |
+| `src/docxExport.ts`                 | Lazy-loaded local single-column OpenXML (`.docx`) document, hyperlink relationship, & style builder                              |
+| `src/linkedinExport.ts`             | Pure LinkedIn-friendly plain-text highlight formatter with 2,000-char Experience/Project limit checks (`linkedinExport.test.ts`) |
+| `src/docx/zipArchive.ts`            | OpenXML run/hyperlink/paragraph XML serializers, `_rels/document.xml.rels`, XML sanitization, and local ZIP writer               |
+| `src/resumeImport.ts`               | Lazy-loaded PDF/DOCX resume import orchestrator and optional AI-assisted section mapping redactor/merger                         |
+| `src/import/extractText.ts`         | Local `.pdf` (`pdfjs-dist` `'self'` worker) and `.docx` (bounded ZIP/XML) line extraction                                        |
+| `src/import/parseSections.ts`       | Deterministic resume section heading detection, contact/URL extraction, and heuristic draft parser                               |
+| `src/vite-env.d.ts`                 | Vite client type declarations                                                                                                    |
 
 ## Frontend components and styles
 
-| Location                                              | Responsibility                                                                                                                    |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `src/components/studio/StudioShellChrome.tsx`         | Collapsible studio navigation rail, dismissible AI promo, non-studio topbar, notices, and loading/fatal states                    |
-| `src/components/studio/StudioDocumentToolbar.tsx`     | Document title, autosave/privacy badges, theme toggle, undo/redo, PDF/DOCX export, and overflow menu                              |
-| `src/components/studio/StudioEditPane.tsx`            | Studio tablist (`Content`, `Tailor & Coach`, `Design`), active AI cancel strip, and license footer                                |
-| `src/components/studio/StudioPreviewPane.tsx`         | Preview mode switcher (`Live sheet`, `PDF proof`, `Compare`), zoom controls, and Quality Checks bar                               |
-| `src/components/studio/VariantCompareView.tsx`        | Word-level diff sheet comparing the active resume against the Master Career Library or another variant                            |
-| `src/components/studio/ResumeLibraryView.tsx`         | "My resumes" document management grid (create, open, duplicate, delete, import, backup)                                           |
-| `src/components/studio/StudioDialogs.tsx`             | Accessible modal dialogs for confirmed resume deletion, PDF/DOCX import review, and font license display                          |
-| `src/components/CareerLibraryView.tsx`                | Master Career Library view and interactive tailored-resume variant builder                                                        |
-| `src/components/studio/CareerLibrarySectionCards.tsx` | Career Library canonical item cards for Experience, Projects, Education, Certifications, and Skill Groups                         |
-| `src/components/Editor.tsx`                           | Top-level resume content editor (personal details, summary, section focus jumps, section composition)                             |
-| `src/components/editor/FieldPrimitives.tsx`           | Shared accessible `Field`, `MonthYearPicker`, `BulletListEditor`, and `MoveButtons` controls                                      |
-| `src/components/editor/ExperienceSection.tsx`         | Collapsible Experience cards with inline APR coaching and Career Library sync                                                     |
-| `src/components/editor/ProjectsSection.tsx`           | Collapsible Projects cards with inline APR coaching and Career Library sync                                                       |
-| `src/components/editor/CredentialsSections.tsx`       | Collapsible Education and Certifications editor sections                                                                          |
-| `src/components/editor/SkillsAndCustomSections.tsx`   | Categorized Skill Groups, interactive flat skill chips, and user-defined Custom Sections                                          |
-| `src/components/CopilotPanel.tsx`                     | AI studio panel orchestrating provider settings, rewrite consent, keyword triage, proposals, and APR                              |
-| `src/components/copilot/ProposalPrimitives.tsx`       | Shared `WordDiffText` and `GroundingBadge` review primitives                                                                      |
-| `src/components/copilot/ProviderConnectionCard.tsx`   | Collapsible AI provider/model/verifier settings, live provider model refresh, OS credential key controls, and Copilot CLI sign-in |
-| `src/components/copilot/KeywordTriageCard.tsx`        | Interactive job-description keyword chips (`Add skill`, `Skip`, `Restore`)                                                        |
-| `src/components/copilot/RewriteProposalsSection.tsx`  | Whole-resume and single-role selective proposal cards with per-item `Include` / `Keep original` toggles                           |
-| `src/components/copilot/AprCoachingSection.tsx`       | APR accomplishment target picker, rubric feedback, Q&A inputs, and initial/refined rewrite comparison                             |
-| `src/components/ResumePreview.tsx`                    | Live on-screen resume preview honoring section order, page size, density, and measured page-break markers                         |
-| `src/components/StylePanel.tsx`                       | Template, accent, page-size (`A4` / `US Letter`), spacing density, and section-order controls                                     |
-| `src/App.css`                                         | CSS entry sheet importing the five focused stylesheets under `src/styles/`                                                        |
-| `src/styles/base-and-editor.css`                      | Core tokens, studio shell baseline, buttons, form controls, and editor card styles                                                |
-| `src/styles/preview-and-copilot.css`                  | Resume paper preview, templates, Tailor & Coach panel, APR cards, and style-picker styles                                         |
-| `src/styles/library-and-v2.css`                       | Resume library, quality checks, word diffs, skill groups, Career Library, and import dialog styles                                |
-| `src/styles/theme-and-ai.css`                         | 100dvh studio viewport, WCAG 2.2 AA light/dark theme tokens, split-pane resizer, and AI provider UI                               |
-| `src/styles/studio-modes.css`                         | Tailor & Coach sub-views, active AI cancel banner, PDF page proof stage, and variant diff comparison styles                       |
+| Location                                              | Responsibility                                                                                                                                     |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/components/studio/StudioShellChrome.tsx`         | Collapsible studio navigation rail, dismissible AI promo, non-studio topbar, notices, and loading/fatal states                                     |
+| `src/components/studio/StudioDocumentToolbar.tsx`     | Document title, autosave/privacy badges, theme toggle, undo/redo, PDF/DOCX export, and overflow menu                                               |
+| `src/components/studio/StudioEditPane.tsx`            | Studio tablist (`Content`, `Tailor & Coach`, `Design`), active AI cancel strip, and license footer                                                 |
+| `src/components/studio/StudioPreviewPane.tsx`         | Preview mode switcher (`Live sheet`, `PDF proof`, `Compare`), zoom controls, and Quality Checks bar                                                |
+| `src/components/studio/VariantCompareView.tsx`        | Word-level diff sheet comparing the active resume against the Master Career Library or another variant                                             |
+| `src/components/studio/ResumeLibraryView.tsx`         | "My resumes" document management grid (create, open, duplicate, delete, import, backup)                                                            |
+| `src/components/studio/StudioDialogs.tsx`             | Accessible modal dialogs for confirmed resume deletion, PDF/DOCX import review, and font license display                                           |
+| `src/components/CareerLibraryView.tsx`                | Master Career Library view and interactive tailored-resume variant builder                                                                         |
+| `src/components/studio/CareerLibrarySectionCards.tsx` | Career Library canonical item cards for Experience, Projects, Education, Certifications, and Skill Groups                                          |
+| `src/components/Editor.tsx`                           | Top-level resume content editor (personal details, summary, section focus jumps, section composition)                                              |
+| `src/components/editor/FieldPrimitives.tsx`           | Shared accessible `Field`, `MonthYearPicker`, `BulletListEditor`, and `MoveButtons` controls                                                       |
+| `src/components/editor/ExperienceSection.tsx`         | Collapsible Experience cards with inline APR coaching and Career Library sync                                                                      |
+| `src/components/editor/ProjectsSection.tsx`           | Collapsible Projects cards with inline APR coaching and Career Library sync                                                                        |
+| `src/components/editor/CredentialsSections.tsx`       | Collapsible Education and Certifications editor sections                                                                                           |
+| `src/components/editor/SkillsAndCustomSections.tsx`   | Master skills list chips/bulk editor, consented AI skill-group generation/review, editable Skill Groups, and Custom Sections                       |
+| `src/components/CopilotPanel.tsx`                     | AI studio panel orchestrating provider settings, rewrite consent, keyword triage, proposals, and APR                                               |
+| `src/components/copilot/ProposalPrimitives.tsx`       | Shared `WordDiffText` and `GroundingBadge` review primitives                                                                                       |
+| `src/components/copilot/ProviderConnectionCard.tsx`   | Collapsible AI provider/model/verifier settings, live provider model refresh, OS credential key controls, and Copilot CLI sign-in                  |
+| `src/components/copilot/KeywordTriageCard.tsx`        | Interactive job-description keyword chips (`Add skill`, `Skip`, `Restore`)                                                                         |
+| `src/components/copilot/RewriteProposalsSection.tsx`  | Whole-resume and single-role selective proposal cards with per-item `Include` / `Keep original` toggles                                            |
+| `src/components/copilot/AprCoachingSection.tsx`       | APR accomplishment target picker, rubric feedback, Q&A inputs, external AI agent prompt copy/paste handoff, and initial/refined rewrite comparison |
+| `src/components/copilot/aprAgentHandoff.ts`           | Pure builder/parser for privacy-safe APR external-agent prompts (`Q1`/`A1`) and multi-format pasted reply parsing (`aprAgentHandoff.test.ts`)      |
+| `src/components/ResumePreview.tsx`                    | Live on-screen resume preview honoring section order, page size, density, and measured page-break markers                                          |
+| `src/components/StylePanel.tsx`                       | Template, accent, page-size (`A4` / `US Letter`), spacing density, and section-order controls                                                      |
+| `src/App.css`                                         | CSS entry sheet importing the five focused stylesheets under `src/styles/`                                                                         |
+| `src/styles/base-and-editor.css`                      | Core tokens, studio shell baseline, buttons, form controls, and editor card styles                                                                 |
+| `src/styles/preview-and-copilot.css`                  | Resume paper preview, templates, Tailor & Coach panel, APR cards, and style-picker styles                                                          |
+| `src/styles/library-and-v2.css`                       | Resume library, quality checks, word diffs, skill groups, Career Library, and import dialog styles                                                 |
+| `src/styles/theme-and-ai.css`                         | 100dvh studio viewport, WCAG 2.2 AA light/dark theme tokens, split-pane resizer, and AI provider UI                                                |
+| `src/styles/studio-modes.css`                         | Tailor & Coach sub-views, active AI cancel banner, PDF page proof stage, and variant diff comparison styles                                        |
 
 ## Native backend
 
@@ -115,7 +117,7 @@ Related native configuration:
 | `src/assets/fonts/NotoSans-*.ttf`  | Bundled sans-serif PDF fonts           |
 | `src/assets/fonts/NotoSerif-*.ttf` | Bundled serif PDF fonts                |
 | `src/assets/fonts/OFL.txt`         | SIL Open Font License displayed in-app |
-| `public/hireloom.svg`              | Application logo and browser icon      |
+| `public/resumesmith.svg`           | Application logo and browser icon      |
 
 ## Tests
 

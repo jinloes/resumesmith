@@ -1,8 +1,8 @@
-# Hireloom Product Guide
+# ResumeSmith Product Guide
 
 **Your experience, beautifully told.**
 
-This document is the source of truth for Hireloom's product vision, target
+This document is the source of truth for ResumeSmith's product vision, target
 personas, competitive positioning, core user journeys, shipped capabilities, and
 explicit non-goals. Keep it current whenever user-facing workflows, product
 scope, positioning, or feature boundaries change.
@@ -13,7 +13,7 @@ For technical boundaries and trust invariants, see
 
 ## Vision and positioning
 
-Hireloom is a local-first desktop resume studio that competes with dedicated AI
+ResumeSmith is a local-first desktop resume studio that competes with dedicated AI
 resume builders (such as Rezi) on structured authoring, role tailoring,
 ATS-friendly formatting, and actionable resume feedback—without cloud lock-in,
 mandatory accounts, watermarks, usage telemetry, or AI-invented claims.
@@ -39,7 +39,7 @@ they want writing assistance, and export clean, single-column PDF and Word
 ## Product principles and differentiation
 
 1. **Truthful coaching over fabricated bullets.** Competing AI builders readily
-   invent achievements or metrics to chase keyword scores. Hireloom never
+   invent achievements or metrics to chase keyword scores. ResumeSmith never
    invents employers, dates, qualifications, responsibilities, or metrics:
    - **APR accomplishment coaching** (Yale Action + Project + Result) diagnoses
      one experience or project bullet at a time and asks targeted follow-up
@@ -47,7 +47,7 @@ they want writing assistance, and export clean, single-column PDF and Word
    - **Whole-resume tailoring** shows inline word-level diffs with per-item
      **Include / Keep original** controls and one-step undo.
 2. **Transparent diagnostics over black-box ATS scores.** Instead of claiming a
-   proprietary 0–100 hiring prediction, Hireloom runs deterministic local
+   proprietary 0–100 hiring prediction, ResumeSmith runs deterministic local
    **Resume Quality Checks** across _Completeness_, _Impact & Verbs_,
    _Formatting & Length_, and _Role Alignment_, explaining the exact reason and
    remediation tab for every warning.
@@ -82,7 +82,7 @@ cherry-picking relevant entries for a target role.
 
 ### 3. Role-specific keyword triage and Tailor & Coach workflows
 
-When a user pastes a job description in **Tailor & Coach**, Hireloom extracts
+When a user pastes a job description in **Tailor & Coach**, ResumeSmith extracts
 curated and dynamic role terms locally and separates **Matched**, **Missing**,
 and **Skipped** keywords. Users can add skills they genuinely possess, skip
 terms outside their background, jump straight to coaching a missing keyword, or
@@ -106,18 +106,18 @@ files plus Workspace v2 JSON backups.
 
 ## Shipped capability map
 
-| Capability area         | User-visible behavior                                                                                                    | Environment       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------- |
-| Workspace & backups     | Up to 50 resumes, rename/duplicate/delete, atomic autosave, recovery backup, v2 JSON export, v1/v2 import                | Desktop & browser |
-| Resume import           | Local `.pdf` and `.docx` text extraction (≤ 5 MB) into a review dialog (+ optional consented desktop AI cleanup)         | Desktop & browser |
-| Resume sections         | Basics, Summary, Experience, Projects, Education, Certifications, Categorized & flat Skills, Custom sections             | Desktop & browser |
-| Master Career Library   | Canonical item library, linked-entry drift detection, push/pull sync, cherry-picked variant builder, and variant diffing | Desktop & browser |
-| Layout & pagination     | Editorial/Modern templates, 3 accents, A4 & US Letter, Compact/Standard/Spacious density, section reordering             | Desktop & browser |
-| Studio ergonomics       | Full-height split-pane shell, collapsible sidebar (`Ctrl/Cmd+\`), persisted theme/zoom/divider prefs, multi-step undo    | Desktop & browser |
-| Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, clickable links in single-column PDF and `.docx`       | Desktop & browser |
-| Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach APR, Skip, and Restore triage                        | Desktop & browser |
-| Quality diagnostics     | Essentials bar + expandable deterministic checks (Completeness, Impact & Verbs, Formatting, Role Alignment)              | Desktop & browser |
-| Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable APR & role tailoring  | Desktop only      |
+| Capability area         | User-visible behavior                                                                                                                      | Environment                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| Workspace & backups     | Up to 50 resumes, rename/duplicate/delete, atomic autosave, recovery backup, v2 JSON export, v1/v2 import                                  | Desktop & browser                        |
+| Resume import           | Local `.pdf` and `.docx` text extraction (≤ 5 MB) into a review dialog (+ optional consented desktop AI cleanup)                           | Desktop & browser                        |
+| Resume sections         | Basics, Summary, Experience, Projects, Education, Certifications, master Skills list + AI-generated/editable Skill Groups, Custom sections | Desktop & browser (AI grouping: Desktop) |
+| Master Career Library   | Canonical item library, linked-entry drift detection, push/pull sync, cherry-picked variant builder, and variant diffing                   | Desktop & browser                        |
+| Layout & pagination     | Editorial/Modern templates, 3 accents, A4 & US Letter, Compact/Standard/Spacious density, section reordering                               | Desktop & browser                        |
+| Studio ergonomics       | Full-height split-pane shell, collapsible sidebar (`Ctrl/Cmd+\`), persisted theme/zoom/divider prefs, multi-step undo                      | Desktop & browser                        |
+| Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, clickable links in single-column PDF and `.docx`                         | Desktop & browser                        |
+| Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach APR, Skip, and Restore triage                                          | Desktop & browser                        |
+| Quality diagnostics     | Essentials bar + expandable deterministic checks (Completeness, Impact & Verbs, Formatting, Role Alignment)                                | Desktop & browser                        |
+| Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable APR & role tailoring                    | Desktop only                             |
 
 ## Explicit non-goals and current boundaries
 

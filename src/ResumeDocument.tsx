@@ -10,6 +10,7 @@ import {
 } from "@react-pdf/renderer";
 import {
   accents,
+  formatEducationDegree,
   formatYearMonth,
   normalizeExternalUrl,
   type Density,
@@ -83,10 +84,16 @@ function getDensityMetrics(density: Density) {
 const styles = StyleSheet.create({
   header: { borderBottomWidth: 1.2, paddingBottom: 10, marginBottom: 2 },
   name: { fontWeight: 700, lineHeight: 1.2 },
-  headline: { marginTop: 3 },
-  contact: { marginTop: 5, color: "#57605e" },
+  headline: { marginTop: 4, color: "#3e4943" },
+  contact: { marginTop: 3, color: "#57605e" },
   inlineLink: { color: "#57605e", textDecoration: "underline" },
-  sectionTitle: { fontWeight: 700 },
+  sectionTitle: {
+    fontWeight: 700,
+    letterSpacing: 0.8,
+    borderBottomWidth: 0.75,
+    borderBottomColor: "#d3dbd8",
+    paddingBottom: 2.5,
+  },
   entryHeading: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -101,13 +108,6 @@ const styles = StyleSheet.create({
   bulletText: { flex: 1 },
   skillRow: { marginBottom: 2 },
   skillCategory: { fontWeight: 700 },
-  pageNumber: {
-    position: "absolute",
-    bottom: 20,
-    right: 40,
-    color: "#87918e",
-    fontSize: 7,
-  },
 });
 
 export function ResumeDocument({ resume }: { resume: Resume }) {
@@ -158,7 +158,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
         return (
           <View key="summary">
             <Text style={sectionHeadingStyle} minPresenceAhead={30}>
-              Profile
+              SUMMARY
             </Text>
             <Text orphans={2} widows={2}>
               {resume.summary}
@@ -170,38 +170,62 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
         if (!resume.experience.length) return null;
         return (
           <View key="experience">
-            <Text style={sectionHeadingStyle} minPresenceAhead={60}>
-              Experience
+            <Text style={sectionHeadingStyle} minPresenceAhead={70}>
+              EXPERIENCE
             </Text>
-            {resume.experience.map((entry) => (
-              <View
-                key={entry.id}
-                style={{ marginBottom: metrics.entryBottom }}
-              >
-                <View style={styles.entryHeading} minPresenceAhead={35}>
-                  <Text style={styles.role}>{entry.role}</Text>
-                  <Text style={[styles.dates, { fontSize: metrics.smallSize }]}>
-                    {[entry.startDate, entry.endDate]
-                      .filter(Boolean)
-                      .map(formatYearMonth)
-                      .join(" – ")}
-                  </Text>
-                </View>
-                <Text style={styles.company} minPresenceAhead={20}>
-                  {[entry.company, entry.location].filter(Boolean).join(" · ")}
-                </Text>
-                {entry.bullets
-                  .filter((text) => text.trim())
-                  .map((text, index) => (
-                    <View key={index} style={styles.bullet}>
+            {resume.experience.map((entry) => {
+              const visibleBullets = entry.bullets.filter((text) =>
+                text.trim(),
+              );
+              // Keep heading + company + entire entry together for roles with up to 5 bullets
+              // so medium roles don't split awkwardly (e.g. 3+2) across a page break; for longer
+              // roles (6+ bullets), keep heading + company + first 2 bullets together.
+              const leadCount =
+                visibleBullets.length <= 5 ? visibleBullets.length : 2;
+              const leadBullets = visibleBullets.slice(0, leadCount);
+              const trailingBullets = visibleBullets.slice(leadCount);
+              return (
+                <View
+                  key={entry.id}
+                  style={{ marginBottom: metrics.entryBottom }}
+                >
+                  <View wrap={false}>
+                    <View style={styles.entryHeading}>
+                      <Text style={styles.role}>{entry.role}</Text>
+                      <Text
+                        style={[styles.dates, { fontSize: metrics.smallSize }]}
+                      >
+                        {[entry.startDate, entry.endDate]
+                          .filter(Boolean)
+                          .map(formatYearMonth)
+                          .join(" – ")}
+                      </Text>
+                    </View>
+                    <Text style={styles.company}>
+                      {[entry.company, entry.location]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                    {leadBullets.map((text, index) => (
+                      <View key={index} style={styles.bullet}>
+                        <Text style={styles.bulletMark}>•</Text>
+                        <Text style={styles.bulletText} orphans={2} widows={2}>
+                          {text}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                  {trailingBullets.map((text, index) => (
+                    <View key={index + leadCount} style={styles.bullet}>
                       <Text style={styles.bulletMark}>•</Text>
                       <Text style={styles.bulletText} orphans={2} widows={2}>
                         {text}
                       </Text>
                     </View>
                   ))}
-              </View>
-            ))}
+                </View>
+              );
+            })}
           </View>
         );
 
@@ -209,46 +233,65 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
         if (!resume.projects.length) return null;
         return (
           <View key="projects">
-            <Text style={sectionHeadingStyle} minPresenceAhead={50}>
-              Projects
+            <Text style={sectionHeadingStyle} minPresenceAhead={60}>
+              PROJECTS
             </Text>
-            {resume.projects.map((project) => (
-              <View
-                key={project.id}
-                style={{ marginBottom: metrics.entryBottom }}
-              >
-                <View style={styles.entryHeading} minPresenceAhead={35}>
-                  <Text style={styles.role}>{project.name}</Text>
-                  <Text style={[styles.dates, { fontSize: metrics.smallSize }]}>
-                    {[project.startDate, project.endDate]
-                      .filter(Boolean)
-                      .map(formatYearMonth)
-                      .join(" – ")}
-                  </Text>
-                </View>
-                {(project.subtitle.trim() || project.url.trim()) && (
-                  <Text style={styles.company} minPresenceAhead={20}>
-                    {renderInlineMetadata(
-                      [
-                        { text: project.subtitle },
-                        { text: project.url, link: true },
-                      ],
-                      " · ",
+            {resume.projects.map((project) => {
+              const visibleBullets = project.bullets.filter((text) =>
+                text.trim(),
+              );
+              const leadCount =
+                visibleBullets.length <= 5 ? visibleBullets.length : 2;
+              const leadBullets = visibleBullets.slice(0, leadCount);
+              const trailingBullets = visibleBullets.slice(leadCount);
+              return (
+                <View
+                  key={project.id}
+                  style={{ marginBottom: metrics.entryBottom }}
+                >
+                  <View wrap={false}>
+                    <View style={styles.entryHeading}>
+                      <Text style={styles.role}>{project.name}</Text>
+                      <Text
+                        style={[styles.dates, { fontSize: metrics.smallSize }]}
+                      >
+                        {[project.startDate, project.endDate]
+                          .filter(Boolean)
+                          .map(formatYearMonth)
+                          .join(" – ")}
+                      </Text>
+                    </View>
+                    {(project.subtitle.trim() || project.url.trim()) && (
+                      <Text style={styles.company}>
+                        {renderInlineMetadata(
+                          [
+                            { text: project.subtitle },
+                            { text: project.url, link: true },
+                          ],
+                          " · ",
+                        )}
+                      </Text>
                     )}
-                  </Text>
-                )}
-                {project.bullets
-                  .filter((text) => text.trim())
-                  .map((text, index) => (
-                    <View key={index} style={styles.bullet}>
+                    {leadBullets.map((text, index) => (
+                      <View key={index} style={styles.bullet}>
+                        <Text style={styles.bulletMark}>•</Text>
+                        <Text style={styles.bulletText} orphans={2} widows={2}>
+                          {text}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                  {trailingBullets.map((text, index) => (
+                    <View key={index + leadCount} style={styles.bullet}>
                       <Text style={styles.bulletMark}>•</Text>
                       <Text style={styles.bulletText} orphans={2} widows={2}>
                         {text}
                       </Text>
                     </View>
                   ))}
-              </View>
-            ))}
+                </View>
+              );
+            })}
           </View>
         );
 
@@ -257,7 +300,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
         return (
           <View key="education">
             <Text style={sectionHeadingStyle} minPresenceAhead={45}>
-              Education
+              EDUCATION
             </Text>
             {resume.education.map((entry) => (
               <View
@@ -271,7 +314,13 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
                     {entry.graduation}
                   </Text>
                 </View>
-                <Text>{entry.degree}</Text>
+                {(formatEducationDegree(entry) || entry.location.trim()) && (
+                  <Text>
+                    {[formatEducationDegree(entry), entry.location.trim()]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                )}
               </View>
             ))}
           </View>
@@ -282,7 +331,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
         return (
           <View key="certifications">
             <Text style={sectionHeadingStyle} minPresenceAhead={40}>
-              Certifications
+              CERTIFICATIONS
             </Text>
             {resume.certifications.map((cert) => (
               <View
@@ -318,25 +367,21 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
         return (
           <View key="skills">
             <Text style={sectionHeadingStyle} minPresenceAhead={30}>
-              Skills
+              SKILLS
             </Text>
-            {groups.map((group) => (
-              <Text key={group.id} style={styles.skillRow}>
-                {group.category.trim() ? (
-                  <Text style={styles.skillCategory}>
-                    {group.category.trim()}:{" "}
-                  </Text>
-                ) : null}
-                {group.items.filter((i) => i.trim()).join("  ·  ")}
-              </Text>
-            ))}
-            {flat.length > 0 && (
-              <Text style={styles.skillRow}>
-                {groups.length > 0 ? (
-                  <Text style={styles.skillCategory}>Additional: </Text>
-                ) : null}
-                {flat.join("  ·  ")}
-              </Text>
+            {groups.length > 0 ? (
+              groups.map((group) => (
+                <Text key={group.id} style={styles.skillRow}>
+                  {group.category.trim() ? (
+                    <Text style={styles.skillCategory}>
+                      {group.category.trim()}:{" "}
+                    </Text>
+                  ) : null}
+                  {group.items.filter((i) => i.trim()).join(", ")}
+                </Text>
+              ))
+            ) : (
+              <Text style={styles.skillRow}>{flat.join(", ")}</Text>
             )}
           </View>
         );
@@ -351,7 +396,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
               return (
                 <View key={section.id}>
                   <Text style={sectionHeadingStyle} minPresenceAhead={45}>
-                    {section.title.trim() || "Additional"}
+                    {(section.title.trim() || "Additional").toUpperCase()}
                   </Text>
                   {section.entries.map((entry) => (
                     <View
@@ -400,7 +445,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
     <Document
       title={resume.title}
       author={resume.basics.name}
-      creator="Hireloom"
+      creator="ResumeSmith"
     >
       <Page
         size={pdfSize}
@@ -427,11 +472,6 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
           >
             {resume.basics.name}
           </Text>
-          {resume.basics.headline && (
-            <Text style={[styles.headline, { fontSize: metrics.headlineSize }]}>
-              {resume.basics.headline}
-            </Text>
-          )}
           <Text style={[styles.contact, { fontSize: metrics.smallSize }]}>
             {renderInlineMetadata(
               [
@@ -441,18 +481,16 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
                 { text: resume.basics.website, link: true },
                 { text: resume.basics.github, link: true },
               ],
-              "  ·  ",
+              " | ",
             )}
           </Text>
+          {resume.basics.headline && (
+            <Text style={[styles.headline, { fontSize: metrics.headlineSize }]}>
+              {resume.basics.headline}
+            </Text>
+          )}
         </View>
         {resume.sectionOrder.map((key) => renderSection(key))}
-        <Text
-          style={styles.pageNumber}
-          fixed
-          render={({ pageNumber, totalPages }) =>
-            totalPages > 1 ? `${pageNumber} / ${totalPages}` : ""
-          }
-        />
       </Page>
     </Document>
   );

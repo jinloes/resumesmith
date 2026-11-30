@@ -16,6 +16,7 @@ import {
   validateAprTarget,
   validateProposal,
   validateRoleTailorProposal,
+  validateSkillGroupsProposal,
   workspaceSchema,
   type AiProposal,
   type AiSettings,
@@ -27,12 +28,14 @@ import {
   type ProviderKind,
   type Resume,
   type RoleTailorProposal,
+  type SkillGroupsProposal,
   type SummaryOptionsProposal,
   type Workspace,
 } from "./model";
 
 export const desktop = isTauri();
-export const STORAGE_KEY = "hireloom.workspace.v1";
+export const STORAGE_KEY = "resumesmith.workspace.v1";
+const LEGACY_STORAGE_KEY = "hireloom.workspace.v1";
 export const AI_CANCELLED_MESSAGE = "AI request cancelled.";
 
 export function isAiCancelledError(error: unknown): boolean {
@@ -69,7 +72,9 @@ export async function loadWorkspace(): Promise<Workspace | null> {
     const workspace = await invoke<unknown>("load_workspace");
     return workspace === null ? null : upgradeWorkspace(workspace);
   }
-  const saved = localStorage.getItem(STORAGE_KEY);
+  const saved =
+    localStorage.getItem(STORAGE_KEY) ??
+    localStorage.getItem(LEGACY_STORAGE_KEY);
   return saved === null ? null : parseWorkspace(saved);
 }
 
@@ -233,14 +238,22 @@ export async function loginToCopilot(): Promise<void> {
 export async function generateResume(
   resume: Resume,
   consent: boolean,
+  customInstructions?: string,
 ): Promise<AiProposal> {
   if (!desktop) throw new Error("AI generation requires the desktop app.");
   if (!consent)
     throw new Error(
       "Confirm that you want to send this content to your AI provider.",
     );
+  const trimmedInstructions = customInstructions?.trim() || undefined;
   return validateProposal(
-    await invoke<unknown>("generate_resume", { resume, consent }),
+    await invoke<unknown>("generate_resume", {
+      resume,
+      consent,
+      ...(trimmedInstructions
+        ? { customInstructions: trimmedInstructions }
+        : {}),
+    }),
     resume,
   );
 }
@@ -248,14 +261,45 @@ export async function generateResume(
 export async function generateSummaryOptions(
   resume: Resume,
   consent: boolean,
+  customInstructions?: string,
 ): Promise<SummaryOptionsProposal> {
   if (!desktop) throw new Error("Summary generation requires the desktop app.");
   if (!consent)
     throw new Error(
       "Confirm that you want to send this content to your AI provider.",
     );
+  const trimmedInstructions = customInstructions?.trim() || undefined;
   return summaryOptionsProposalSchema.parse(
-    await invoke<unknown>("generate_summary_options", { resume, consent }),
+    await invoke<unknown>("generate_summary_options", {
+      resume,
+      consent,
+      ...(trimmedInstructions
+        ? { customInstructions: trimmedInstructions }
+        : {}),
+    }),
+  );
+}
+
+export async function generateSkillGroups(
+  resume: Resume,
+  consent: boolean,
+  customInstructions?: string,
+): Promise<SkillGroupsProposal> {
+  if (!desktop) throw new Error("AI skill grouping requires the desktop app.");
+  if (!consent)
+    throw new Error(
+      "Confirm that you want to send your skills list to your AI provider.",
+    );
+  const trimmedInstructions = customInstructions?.trim() || undefined;
+  return validateSkillGroupsProposal(
+    await invoke<unknown>("generate_skill_groups", {
+      resume,
+      consent,
+      ...(trimmedInstructions
+        ? { customInstructions: trimmedInstructions }
+        : {}),
+    }),
+    resume.skills,
   );
 }
 
@@ -263,17 +307,22 @@ export async function tailorExperienceRole(
   resume: Resume,
   entryId: string,
   consent: boolean,
+  customInstructions?: string,
 ): Promise<RoleTailorProposal> {
   if (!desktop) throw new Error("Role tailoring requires the desktop app.");
   if (!consent)
     throw new Error(
       "Confirm that you want to send this role to your AI provider.",
     );
+  const trimmedInstructions = customInstructions?.trim() || undefined;
   return validateRoleTailorProposal(
     await invoke<unknown>("tailor_experience_role", {
       resume,
       entryId,
       consent,
+      ...(trimmedInstructions
+        ? { customInstructions: trimmedInstructions }
+        : {}),
     }),
     resume,
     entryId,
@@ -321,19 +370,31 @@ export async function refineAccomplishment(
   questions: string[],
   answers: AprQuestionAnswer[],
   consent: boolean,
+  feedback?: string,
+  currentRewrite?: string,
 ): Promise<AprRefinement> {
   if (!desktop) throw new Error("APR refinement requires the desktop app.");
   if (!consent)
     throw new Error(
       "Confirm that you want to send these answers to your AI provider.",
     );
+  const trimmedFeedback = feedback?.trim() || undefined;
+  const trimmedCurrentRewrite = currentRewrite?.trim() || undefined;
   const validTarget = validateAprTarget(target);
-  const validAnswers = validateAprQuestionAnswers(questions, answers);
+  const validAnswers = validateAprQuestionAnswers(
+    questions,
+    answers,
+    Boolean(trimmedFeedback),
+  );
   return validateAprRefinement(
     await invoke<unknown>("refine_accomplishment", {
       target: validTarget,
       questions,
       answers: validAnswers,
+      ...(trimmedFeedback ? { feedback: trimmedFeedback } : {}),
+      ...(trimmedCurrentRewrite
+        ? { currentRewrite: trimmedCurrentRewrite }
+        : {}),
       consent,
     }),
     validTarget,

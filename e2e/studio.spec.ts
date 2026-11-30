@@ -90,9 +90,9 @@ test("example, design, PDF text, backups, duplicate and delete", async ({
   );
   await page.getByRole("tab", { name: "Tailor & Coach", exact: true }).click();
   await page.getByRole("button", { name: /APR Bullet Coach/ }).click();
-  const aprActions = page.getByRole("button", { name: "Analyze with APR" });
-  await expect(aprActions.first()).toBeVisible();
-  await aprActions.first().click();
+  const aprSelect = page.getByLabel("Accomplishment to coach");
+  await expect(aprSelect).toBeVisible();
+  await aprSelect.selectOption({ index: 1 });
   await expect(
     page.getByText("Only this bullet and the role", { exact: false }),
   ).toBeVisible();
@@ -160,7 +160,7 @@ test("example, design, PDF text, backups, duplicate and delete", async ({
   };
   expect(parsed.version).toBe(2);
   expect(parsed.resumes).toHaveLength(2);
-  await page.getByLabel("Import Hireloom backup").setInputFiles(path);
+  await page.getByLabel("Import ResumeSmith backup").setInputFiles(path);
   await expect(page.getByRole("status")).toContainText("Imported 2 resumes");
   await page.getByRole("button", { name: "My resumes", exact: false }).click();
   await expect(
@@ -192,7 +192,7 @@ test("shows legacy named dates in the month and year dropdowns", async ({
   resume.experience[0].endDate = "June 2012";
   await page.addInitScript(
     (data) => {
-      localStorage.setItem("hireloom.workspace.v1", JSON.stringify(data));
+      localStorage.setItem("resumesmith.workspace.v1", JSON.stringify(data));
     },
     { version: 1, activeResumeId: resume.id, resumes: [resume] },
   );
@@ -269,7 +269,7 @@ test("exports ATS-friendly headings and reading order without losing content", a
 
   await page.addInitScript(
     (data) => {
-      localStorage.setItem("hireloom.workspace.v1", JSON.stringify(data));
+      localStorage.setItem("resumesmith.workspace.v1", JSON.stringify(data));
     },
     { version: 1, activeResumeId: resume.id, resumes: [resume] },
   );
@@ -283,15 +283,15 @@ test("exports ATS-friendly headings and reading order without losing content", a
   const { text } = await extractPdfText(path);
   const expectedReadingOrder = [
     "Jordan Rivera",
-    "Platform Engineer",
     "jordan.rivera@example.com",
     "555-0142",
     "Denver, CO",
     "jordan.example.com",
     "github.com/jordanrivera",
-    "Profile",
+    "Platform Engineer",
+    "SUMMARY",
     "Builds reliable developer platforms for growing engineering teams.",
-    "Experience",
+    "EXPERIENCE",
     "Senior Platform Engineer",
     "Northstar Systems",
     "Improved deployment reliability through tested delivery automation.",
@@ -299,13 +299,11 @@ test("exports ATS-friendly headings and reading order without losing content", a
     "Software Engineer",
     "Juniper Works",
     "Built observable services with clear operational runbooks.",
-    "Education",
+    "EDUCATION",
     "Colorado State University",
     "B.S. Computer Science",
-    "Skills",
-    "TypeScript",
-    "Rust",
-    "Continuous delivery",
+    "SKILLS",
+    "TypeScript, Rust, Continuous delivery",
   ];
 
   let previousIndex = -1;
@@ -321,14 +319,14 @@ test("exports ATS-friendly headings and reading order without losing content", a
 
 test("corrupt saved data is not silently overwritten", async ({ page }) => {
   await page.addInitScript(() =>
-    localStorage.setItem("hireloom.workspace.v1", "{broken"),
+    localStorage.setItem("resumesmith.workspace.v1", "{broken"),
   );
   await page.goto("/");
   await expect(page.getByRole("alert")).toContainText(
     "Your saved data has not been changed",
   );
   expect(
-    await page.evaluate(() => localStorage.getItem("hireloom.workspace.v1")),
+    await page.evaluate(() => localStorage.getItem("resumesmith.workspace.v1")),
   ).toBe("{broken");
 });
 
@@ -337,13 +335,13 @@ test("rejects malformed imports without changing the current resume", async ({
 }) => {
   await page.goto("/");
   await page.getByLabel("Full name", { exact: true }).fill("Keep My Resume");
-  await page.getByLabel("Import Hireloom backup").setInputFiles({
+  await page.getByLabel("Import ResumeSmith backup").setInputFiles({
     name: "bad.json",
     mimeType: "application/json",
     buffer: Buffer.from('{"version":99}'),
   });
   await expect(page.getByRole("alert")).toContainText(
-    "not a supported Hireloom workspace",
+    "not a supported ResumeSmith workspace",
   );
   await expect(page.getByLabel("Full name", { exact: true })).toHaveValue(
     "Keep My Resume",
@@ -368,7 +366,7 @@ test("long resumes paginate without losing text or accented names", async ({
   resume.skills = ["Final content marker", "Product design", "Accessibility"];
   await page.addInitScript(
     (data) => {
-      localStorage.setItem("hireloom.workspace.v1", JSON.stringify(data));
+      localStorage.setItem("resumesmith.workspace.v1", JSON.stringify(data));
     },
     { version: 1, activeResumeId: resume.id, resumes: [resume] },
   );
@@ -398,7 +396,7 @@ test("supports projects, categorized skills, US Letter, DOCX export, and local P
   await projectsSummary.scrollIntoViewIfNeeded();
   await projectsSummary.click();
   await page.getByRole("button", { name: "Add project" }).click();
-  await page.getByLabel("Project name 1").fill("Hireloom Studio");
+  await page.getByLabel("Project name 1").fill("ResumeSmith Studio");
   await page
     .getByLabel("Project role or stack 1")
     .fill("Creator · TypeScript, Rust");
@@ -432,8 +430,8 @@ test("supports projects, categorized skills, US Letter, DOCX export, and local P
   if (!pdfPath) throw new Error("Missing PDF download.");
 
   const { text: pdfText } = await extractPdfText(pdfPath);
-  expect(pdfText).toContain("Projects");
-  expect(pdfText).toContain("Hireloom Studio");
+  expect(pdfText).toContain("PROJECTS");
+  expect(pdfText).toContain("ResumeSmith Studio");
   expect(pdfText).toContain("Systems:");
 
   // Re-import the DOCX resume locally

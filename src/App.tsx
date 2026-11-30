@@ -8,6 +8,7 @@ import {
   type SectionKey,
 } from "./model";
 import { desktop } from "./platform";
+import { formatLinkedInResumeHighlights } from "./linkedinExport";
 import {
   loadUiPreferences,
   saveUiPreferences,
@@ -503,6 +504,34 @@ function App() {
                   report(error);
                 }
               }}
+              onCopyLinkedIn={() => {
+                const out = formatLinkedInResumeHighlights(resume);
+                if (!out.text) {
+                  setNotice({
+                    kind: "error",
+                    text: "Add a summary or at least one highlight before copying for LinkedIn.",
+                  });
+                  return;
+                }
+                void navigator.clipboard
+                  .writeText(out.text)
+                  .then(() => {
+                    const overNote = out.overLimitEntries.length
+                      ? ` Over LinkedIn limit: ${out.overLimitEntries.join(", ")}.`
+                      : "";
+                    setNotice({
+                      kind: "success",
+                      text: `Copied LinkedIn-ready highlights (${out.roleCount} role${out.roleCount === 1 ? "" : "s"}${out.projectCount ? `, ${out.projectCount} project${out.projectCount === 1 ? "" : "s"}` : ""}).${overNote}`,
+                    });
+                  })
+                  .catch(() => {
+                    report(
+                      new Error(
+                        "Unable to access the clipboard. Copy highlights directly from each role.",
+                      ),
+                    );
+                  });
+              }}
               onExportBackup={() => void io.exportBackup()}
               onTriggerBackupImport={() => importInput.current?.click()}
               onRequestDeleteResume={() => setDeleteId(resume.id)}
@@ -564,6 +593,10 @@ function App() {
                 onSetShowAudit={setShowAudit}
                 onSetTab={setTab}
                 onSelectSection={jumpToEditorSection}
+                onCoachBullet={(target, presetFeedback) => {
+                  ai.selectAccomplishment(target, presetFeedback);
+                  setTab("copilot");
+                }}
               />
             </div>
           </section>
@@ -586,7 +619,7 @@ function App() {
         ref={importInput}
         type="file"
         accept=".json,application/json"
-        aria-label="Import Hireloom backup"
+        aria-label="Import ResumeSmith backup"
         onChange={(event) => void io.importBackup(event)}
         tabIndex={-1}
       />

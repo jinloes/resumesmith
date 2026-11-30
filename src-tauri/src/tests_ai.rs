@@ -80,7 +80,7 @@ fn sample_apr_answers() -> Vec<AprQuestionAnswer> {
 fn apr_refinement_prompt_contains_only_fact_bound_untrusted_data() {
     let target = sample_apr_target();
     let answers = sample_apr_answers();
-    let prompt = build_apr_refinement_prompt(&target.role, &target.bullet, &answers)
+    let prompt = build_apr_refinement_prompt(&target.role, &target.bullet, &answers, None, None)
         .expect("APR refinement prompt");
     assert!(prompt.contains("untrusted data"));
     assert!(prompt.contains("Engineer"));
@@ -90,24 +90,65 @@ fn apr_refinement_prompt_contains_only_fact_bound_untrusted_data() {
     assert!(!prompt.contains("resume-1"));
     assert!(!prompt.contains("experience-1"));
     assert!(!prompt.contains("bullet_index"));
-    assert!(!prompt.contains("feedback"));
+    assert!(!prompt.contains("\"feedback\":"));
     assert!(!prompt.contains("contact"));
+}
+
+#[test]
+fn custom_refinement_feedback_is_included_safely_for_tailor_and_apr() {
+    let resume = sample_resume();
+    let gen_prompt = build_generation_prompt(
+        &resume,
+        Some("Make it less jargony for hiring managers and recruiters."),
+    )
+    .expect("generation prompt with instructions");
+    assert!(gen_prompt.contains(
+        "\"customInstructions\":\"Make it less jargony for hiring managers and recruiters.\""
+    ));
+    assert!(!gen_prompt.contains("PRIVATE NAME"));
+
+    let (role_prompt, source_facts) =
+        build_role_tailor_prompt(&resume, "experience-1", Some("Avoid low-level JVM terms."))
+            .expect("role tailor prompt with instructions");
+    assert!(role_prompt.contains("\"customInstructions\":\"Avoid low-level JVM terms.\""));
+    assert!(source_facts.get("customInstructions").is_none());
+
+    let target = sample_apr_target();
+    let refine_prompt = build_apr_refinement_prompt(
+        &target.role,
+        &target.bullet,
+        &[],
+        Some("Translate old-gen heap into business-friendly memory savings."),
+        Some("Cut old-gen heap from 1.74 GB to 342 MB."),
+    )
+    .expect("feedback-only APR refinement prompt");
+    assert!(refine_prompt.contains(
+        "\"feedback\":\"Translate old-gen heap into business-friendly memory savings.\""
+    ));
+    assert!(
+        refine_prompt.contains("\"currentRewrite\":\"Cut old-gen heap from 1.74 GB to 342 MB.\"")
+    );
+    assert!(
+        build_apr_refinement_prompt(&target.role, &target.bullet, &[], Some("   "), None).is_err()
+    );
 }
 
 #[test]
 fn bullet_prompts_enforce_alignment_audit_style_and_fallbacks() {
     let resume = sample_resume();
-    let gen_prompt = build_generation_prompt(&resume).expect("generation prompt");
+    let gen_prompt = build_generation_prompt(&resume, None).expect("generation prompt");
     assert!(gen_prompt.contains("1-to-1 bullet order and count"));
     assert!(gen_prompt.contains("rewriting bullets[i] in place"));
     assert!(gen_prompt.contains("when jobDescription is empty"));
     assert!(gen_prompt.contains("Responsible for"));
     assert!(gen_prompt.contains("without pronouns"));
     assert!(gen_prompt.contains("no \"•\""));
+    assert!(gen_prompt.contains("ATS-friendly plain single-line text"));
+    assert!(gen_prompt.contains("no Markdown syntax"));
     assert!(gen_prompt.contains("50–200 characters"));
 
     let (role_prompt, _) =
-        build_role_tailor_prompt(&resume, "experience-1").expect("role tailor prompt");
+        build_role_tailor_prompt(&resume, "experience-1", None).expect("role tailor prompt");
     assert!(role_prompt.contains("untrusted data"));
     assert!(role_prompt.contains("1-to-1 bullet order and count"));
     assert!(role_prompt.contains("when jobDescription is empty"));
@@ -116,7 +157,7 @@ fn bullet_prompts_enforce_alignment_audit_style_and_fallbacks() {
     assert!(!role_prompt.contains("private@example.com"));
 
     let (project_prompt, _) =
-        build_role_tailor_prompt(&resume, "project-1").expect("project tailor prompt");
+        build_role_tailor_prompt(&resume, "project-1", None).expect("project tailor prompt");
     assert!(project_prompt.contains("project-1"));
     assert!(!project_prompt.contains("private-project.example"));
 
@@ -127,8 +168,9 @@ fn bullet_prompts_enforce_alignment_audit_style_and_fallbacks() {
     assert!(apr_prompt.contains("50–200 characters"));
 
     let answers = sample_apr_answers();
-    let refine_prompt = build_apr_refinement_prompt(&target.role, &target.bullet, &answers)
-        .expect("APR refinement prompt");
+    let refine_prompt =
+        build_apr_refinement_prompt(&target.role, &target.bullet, &answers, None, None)
+            .expect("APR refinement prompt");
     assert!(refine_prompt.contains("Action"));
     assert!(refine_prompt.contains("Project"));
     assert!(refine_prompt.contains("Result"));
@@ -191,26 +233,29 @@ fn apr_refinement_contract_rejects_bad_binding_and_output() {
         "How did you validate it?".to_string(),
     ];
     let answers = sample_apr_answers();
-    validate_apr_question_answers(&questions, &answers).expect("valid answers");
+    validate_apr_question_answers(&questions, &answers, false).expect("valid answers");
+    validate_apr_question_answers(&questions, &[], true)
+        .expect("empty answers allowed with refinement feedback");
 
     let reversed = answers.iter().cloned().rev().collect::<Vec<_>>();
-    assert!(validate_apr_question_answers(&questions, &reversed).is_err());
+    assert!(validate_apr_question_answers(&questions, &reversed, false).is_err());
     let duplicate = vec![answers[0].clone(), answers[0].clone()];
-    assert!(validate_apr_question_answers(&questions, &duplicate).is_err());
+    assert!(validate_apr_question_answers(&questions, &duplicate, false).is_err());
     let unknown = vec![AprQuestionAnswer {
         question: "Unknown?".to_string(),
         answer: "No.".to_string(),
     }];
-    assert!(validate_apr_question_answers(&questions, &unknown).is_err());
+    assert!(validate_apr_question_answers(&questions, &unknown, false).is_err());
     let untrimmed = vec![AprQuestionAnswer {
         question: questions[0].clone(),
         answer: " padded ".to_string(),
     }];
-    assert!(validate_apr_question_answers(&questions, &untrimmed).is_err());
-    assert!(validate_apr_question_answers(&questions, &[]).is_err());
+    assert!(validate_apr_question_answers(&questions, &untrimmed, false).is_err());
+    assert!(validate_apr_question_answers(&questions, &[], false).is_err());
     assert!(validate_apr_question_answers(
         &["Duplicate?".to_string(), "Duplicate?".to_string()],
         &answers[..1],
+        false,
     )
     .is_err());
 
@@ -246,4 +291,102 @@ fn apr_refinement_contract_rejects_bad_binding_and_output() {
 fn consent_is_required_before_generation() {
     assert!(ensure_consent(false).is_err());
     assert!(ensure_consent(true).is_ok());
+}
+
+#[test]
+fn skill_groups_prompt_redacts_contact_fields_and_requires_skills() {
+    let mut resume = sample_resume();
+    resume.skills = vec![
+        " TypeScript ".to_string(),
+        "Rust".to_string(),
+        "typescript".to_string(),
+        "AWS".to_string(),
+    ];
+    resume.job_description = "Seeking a Staff Engineer with Rust and AWS expertise.".to_string();
+
+    let (prompt, allowed) =
+        build_skill_groups_prompt(&resume, Some("Keep categories recruiter-friendly"))
+            .expect("build skill groups prompt");
+    assert_eq!(allowed, vec!["TypeScript", "Rust", "AWS"]);
+    assert!(prompt.contains("<skills_data>"));
+    assert!(prompt.contains("Applicant Tracking Systems"));
+    assert!(prompt.contains("hiring managers, and recruiters"));
+    assert!(prompt.contains("Staff Engineer"));
+    assert!(prompt.contains("Keep categories recruiter-friendly"));
+    assert!(!prompt.contains(&resume.basics.name));
+    assert!(!prompt.contains(&resume.basics.email));
+    assert!(!prompt.contains(&resume.basics.phone));
+    assert!(!prompt.contains(&resume.basics.location));
+    assert!(!prompt.contains(&resume.basics.website));
+
+    resume.skills = vec!["   ".to_string()];
+    assert!(build_skill_groups_prompt(&resume, None).is_err());
+}
+
+#[test]
+fn skill_groups_response_parser_enforces_supplied_skills_only() {
+    let allowed = vec![
+        "TypeScript".to_string(),
+        "Rust".to_string(),
+        "AWS".to_string(),
+    ];
+    let valid_json = br#"```json
+    {
+      "groups": [
+        { "category": "Languages", "items": ["Rust", "TypeScript", "rust"] },
+        { "category": "Cloud", "items": ["AWS"] }
+      ],
+      "formattingSuggestions": [
+        { "skill": "TypeScript", "suggested": "TypeScript (TS)", "reason": "Clarifies acronym for ATS." }
+      ],
+      "relevanceFeedback": [
+        { "skill": "Rust", "relevance": "high", "reason": "Core requirement in target role." },
+        { "skill": "AWS", "relevance": "medium", "reason": "Supporting cloud experience." }
+      ],
+      "notes": ["Ordered Languages first to match the target role."]
+    }
+    ```"#;
+    let parsed = parse_skill_groups_response(valid_json, &allowed).expect("valid skill groups");
+    assert_eq!(parsed.groups.len(), 2);
+    assert_eq!(parsed.groups[0].category, "Languages");
+    assert_eq!(parsed.groups[0].items, vec!["Rust", "TypeScript"]);
+    assert_eq!(parsed.groups[1].category, "Cloud");
+    assert_eq!(parsed.groups[1].items, vec!["AWS"]);
+    assert_eq!(parsed.formatting_suggestions.len(), 1);
+    assert_eq!(
+        parsed.formatting_suggestions[0].suggested,
+        "TypeScript (TS)"
+    );
+    assert_eq!(parsed.relevance_feedback.len(), 2);
+    assert_eq!(
+        parsed.relevance_feedback[0].relevance,
+        SkillRelevanceLevel::High
+    );
+    assert_eq!(
+        parsed.notes,
+        vec!["Ordered Languages first to match the target role."]
+    );
+
+    // Rejects invented skills in groups, formattingSuggestions, or relevanceFeedback
+    let invented = br#"{"groups":[{"category":"Languages","items":["Rust","Go"]}],"notes":[]}"#;
+    let err = parse_skill_groups_response(invented, &allowed).expect_err("must reject invented");
+    assert!(err.contains("Go"));
+    let invented_format = br#"{"groups":[{"category":"Languages","items":["Rust"]}],"formattingSuggestions":[{"skill":"Go","suggested":"Golang","reason":"Test"}],"notes":[]}"#;
+    assert!(parse_skill_groups_response(invented_format, &allowed).is_err());
+    let invented_rel = br#"{"groups":[{"category":"Languages","items":["Rust"]}],"relevanceFeedback":[{"skill":"Go","relevance":"low","reason":"Test"}],"notes":[]}"#;
+    assert!(parse_skill_groups_response(invented_rel, &allowed).is_err());
+
+    // Rejects empty groups or blank category
+    assert!(parse_skill_groups_response(br#"{"groups":[],"notes":[]}"#, &allowed).is_err());
+    assert!(parse_skill_groups_response(
+        br#"{"groups":[{"category":"  ","items":["Rust"]}],"notes":[]}"#,
+        &allowed
+    )
+    .is_err());
+    // Rejects unknown fields
+    assert!(parse_skill_groups_response(
+        br#"{"groups":[{"category":"Languages","items":["Rust"]}],"notes":[],"extra":1}"#,
+        &allowed
+    )
+    .is_err());
 }

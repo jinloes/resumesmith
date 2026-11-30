@@ -114,6 +114,66 @@ export const summaryOptionsProposalSchema = z.strictObject({
   options: z.array(summaryOptionSchema).min(1).max(3),
 });
 
+export const proposedSkillGroupSchema = z.strictObject({
+  category: shortTextField.refine((value) => value.trim().length > 0, {
+    message: "Skill group category must not be blank.",
+  }),
+  items: z
+    .array(
+      z
+        .string()
+        .max(100)
+        .refine((value) => value.trim().length > 0, {
+          message: "Skill item must not be blank.",
+        }),
+    )
+    .min(1)
+    .max(50),
+});
+
+export const skillFormattingSuggestionSchema = z.strictObject({
+  skill: z
+    .string()
+    .max(100)
+    .refine((value) => value.trim().length > 0, {
+      message: "Skill name must not be blank.",
+    }),
+  suggested: z
+    .string()
+    .max(100)
+    .refine((value) => value.trim().length > 0, {
+      message: "Suggested formatting must not be blank.",
+    }),
+  reason: shortTextField.refine((value) => value.trim().length > 0, {
+    message: "Formatting reason must not be blank.",
+  }),
+});
+
+export const skillRelevanceLevelSchema = z.enum(["high", "medium", "low"]);
+
+export const skillRelevanceFeedbackSchema = z.strictObject({
+  skill: z
+    .string()
+    .max(100)
+    .refine((value) => value.trim().length > 0, {
+      message: "Skill name must not be blank.",
+    }),
+  relevance: skillRelevanceLevelSchema,
+  reason: shortTextField.refine((value) => value.trim().length > 0, {
+    message: "Relevance reason must not be blank.",
+  }),
+});
+
+export const skillGroupsProposalSchema = z.strictObject({
+  groups: z.array(proposedSkillGroupSchema).min(1).max(20),
+  formattingSuggestions: z
+    .array(skillFormattingSuggestionSchema)
+    .max(20)
+    .default([]),
+  relevanceFeedback: z.array(skillRelevanceFeedbackSchema).max(30).default([]),
+  notes: z.array(z.string().max(2_000)).max(20).default([]),
+});
+
 export const roleTailorProposalSchema = z.strictObject({
   entryId: idField,
   bullets: z.array(bulletField).max(30),
@@ -154,7 +214,9 @@ export const importedStructureProposalSchema = z.strictObject({
     .array(
       z.strictObject({
         school: shortTextField,
+        degreeType: shortTextField.default(""),
         degree: shortTextField,
+        location: shortTextField.default(""),
         graduation: shortTextField,
       }),
     )
@@ -231,7 +293,7 @@ export const aprQuestionAnswerSchema = z.strictObject({
 
 export const aprRefinementSchema = z.strictObject({
   target: aprTargetSchema,
-  answers: z.array(aprQuestionAnswerSchema).min(1).max(5),
+  answers: z.array(aprQuestionAnswerSchema).max(5),
   rewrite: nonemptyBulletField,
   verification: groundingReportSchema.optional(),
   verificationWarning: z.string().max(1_000).optional(),
@@ -241,6 +303,20 @@ export type SummaryOption = z.infer<typeof summaryOptionSchema>;
 export type SummaryOptionsProposal = z.infer<
   typeof summaryOptionsProposalSchema
 >;
+export type ProposedSkillGroup = z.infer<typeof proposedSkillGroupSchema>;
+export type SkillFormattingSuggestion = z.infer<
+  typeof skillFormattingSuggestionSchema
+>;
+export type SkillRelevanceLevel = z.infer<typeof skillRelevanceLevelSchema>;
+export type SkillRelevanceFeedback = z.infer<
+  typeof skillRelevanceFeedbackSchema
+>;
+export type SkillGroupsProposal = z.infer<typeof skillGroupsProposalSchema>;
+
+export type SkillGroupsApplyOptions = {
+  applyFormattingSkills?: string[];
+  removeSkills?: string[];
+};
 export type RoleTailorProposal = z.infer<typeof roleTailorProposalSchema>;
 export type ImportedStructureProposal = z.infer<
   typeof importedStructureProposalSchema
@@ -459,7 +535,9 @@ export function mergeAiImportedStructure(
     education: valid.education.map((edu) => ({
       id: crypto.randomUUID(),
       school: edu.school,
+      degreeType: edu.degreeType,
       degree: edu.degree,
+      location: edu.location,
       graduation: edu.graduation,
     })),
     certifications: valid.certifications.map((cert) => ({
@@ -477,6 +555,160 @@ export function mergeAiImportedStructure(
     })),
     updatedAt: new Date().toISOString(),
   });
+}
+
+export function validateSkillGroupsProposal(
+  value: unknown,
+  sourceSkills: string[],
+): SkillGroupsProposal {
+  const proposal = skillGroupsProposalSchema.parse(value);
+  const allowed = new Set(
+    sourceSkills
+      .map((skill) => skill.trim().toLowerCase())
+      .filter((skill) => skill.length > 0),
+  );
+  if (allowed.size === 0) {
+    throw new Error(
+      "Add at least one skill to your skills list before auto-grouping.",
+    );
+  }
+  const groups = proposal.groups.map((group) => {
+    const seen = new Set<string>();
+    const items: string[] = [];
+    for (const rawItem of group.items) {
+      const trimmed = rawItem.trim();
+      const lower = trimmed.toLowerCase();
+      if (!allowed.has(lower)) {
+        throw new Error(
+          `AI proposed a skill not in your skills list ("${trimmed}"). Nothing has been changed.`,
+        );
+      }
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        items.push(trimmed);
+      }
+    }
+    return {
+      category: group.category.trim(),
+      items,
+    };
+  });
+  const formattingSeen = new Set<string>();
+  const formattingSuggestions: SkillFormattingSuggestion[] = [];
+  for (const item of proposal.formattingSuggestions) {
+    const skill = item.skill.trim();
+    const suggested = item.suggested.trim();
+    const lower = skill.toLowerCase();
+    if (!allowed.has(lower)) {
+      throw new Error(
+        `AI suggested formatting for a skill not in your skills list ("${skill}"). Nothing has been changed.`,
+      );
+    }
+    if (suggested !== skill && !formattingSeen.has(lower)) {
+      formattingSeen.add(lower);
+      formattingSuggestions.push({
+        skill,
+        suggested,
+        reason: item.reason.trim(),
+      });
+    }
+  }
+
+  const relevanceSeen = new Set<string>();
+  const relevanceFeedback: SkillRelevanceFeedback[] = [];
+  for (const item of proposal.relevanceFeedback) {
+    const skill = item.skill.trim();
+    const lower = skill.toLowerCase();
+    if (!allowed.has(lower)) {
+      throw new Error(
+        `AI returned relevance feedback for a skill not in your skills list ("${skill}"). Nothing has been changed.`,
+      );
+    }
+    if (!relevanceSeen.has(lower)) {
+      relevanceSeen.add(lower);
+      relevanceFeedback.push({
+        skill,
+        relevance: item.relevance,
+        reason: item.reason.trim(),
+      });
+    }
+  }
+
+  return {
+    groups,
+    formattingSuggestions,
+    relevanceFeedback,
+    notes: proposal.notes.map((n) => n.trim()).filter(Boolean),
+  };
+}
+
+export function applySkillGroupsProposal(
+  resume: Resume,
+  proposal: SkillGroupsProposal,
+  options?: SkillGroupsApplyOptions,
+): Resume {
+  const valid = validateSkillGroupsProposal(proposal, resume.skills);
+  const removeSet = new Set(
+    (options?.removeSkills ?? [])
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const selectedFormatSet = new Set(
+    (options?.applyFormattingSkills ?? [])
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const renameMap = new Map<string, string>();
+  for (const item of valid.formattingSuggestions) {
+    const lower = item.skill.toLowerCase();
+    if (selectedFormatSet.has(lower) && !removeSet.has(lower)) {
+      renameMap.set(lower, item.suggested);
+    }
+  }
+
+  const nextSkills: string[] = [];
+  const seenSkills = new Set<string>();
+  for (const raw of resume.skills) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    if (removeSet.has(lower)) continue;
+    const resolved = renameMap.get(lower) ?? trimmed;
+    const resolvedLower = resolved.toLowerCase();
+    if (!seenSkills.has(resolvedLower)) {
+      seenSkills.add(resolvedLower);
+      nextSkills.push(resolved);
+    }
+  }
+
+  const nextGroups = valid.groups
+    .map((group) => {
+      const seenInGroup = new Set<string>();
+      const items: string[] = [];
+      for (const item of group.items) {
+        const lower = item.toLowerCase();
+        if (removeSet.has(lower)) continue;
+        const resolved = renameMap.get(lower) ?? item;
+        const resolvedLower = resolved.toLowerCase();
+        if (!seenInGroup.has(resolvedLower)) {
+          seenInGroup.add(resolvedLower);
+          items.push(resolved);
+        }
+      }
+      return {
+        id: crypto.randomUUID(),
+        category: group.category,
+        items,
+      };
+    })
+    .filter((group) => group.items.length > 0);
+
+  return {
+    ...resume,
+    skills: nextSkills,
+    skillGroups: nextGroups,
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 export function applyProposal(resume: Resume, proposal: AiProposal): Resume {
@@ -570,12 +802,17 @@ export function normalizeAprAnswers(
 export function validateAprQuestionAnswers(
   questions: string[],
   value: unknown,
+  allowEmpty = false,
 ): AprQuestionAnswer[] {
   const validQuestions = z.array(nonemptyBulletField).max(5).parse(questions);
   if (new Set(validQuestions).size !== validQuestions.length) {
     throw new Error("APR questions must be unique.");
   }
-  const answers = z.array(aprQuestionAnswerSchema).min(1).max(5).parse(value);
+  const answers = (
+    allowEmpty
+      ? z.array(aprQuestionAnswerSchema).max(5)
+      : z.array(aprQuestionAnswerSchema).min(1).max(5)
+  ).parse(value);
   const seen = new Set<string>();
   let previousIndex = -1;
   for (const pair of answers) {

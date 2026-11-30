@@ -58,13 +58,45 @@ export const projectSchema = z.strictObject({
   libraryId: idField.optional(),
 });
 
+export const DEGREE_TYPES = [
+  "B.S.",
+  "B.A.",
+  "B.F.A.",
+  "B.Eng.",
+  "B.Sc.",
+  "M.S.",
+  "M.A.",
+  "M.B.A.",
+  "M.Eng.",
+  "Ph.D.",
+  "J.D.",
+  "M.D.",
+  "A.A.",
+  "A.S.",
+  "Certificate",
+  "Diploma",
+] as const;
+
 export const educationSchema = z.strictObject({
   id: idField,
   school: shortTextField,
+  degreeType: shortTextField.default(""),
   degree: shortTextField,
+  location: shortTextField.default(""),
   graduation: shortTextField,
   libraryId: idField.optional(),
 });
+
+export function formatEducationDegree(
+  entry: Pick<{ degreeType?: string; degree: string }, "degreeType" | "degree">,
+): string {
+  const type = (entry.degreeType ?? "").trim();
+  const field = entry.degree.trim();
+  if (!type) return field;
+  if (!field) return type;
+  if (field.toLowerCase().startsWith(type.toLowerCase())) return field;
+  return `${type} in ${field}`;
+}
 
 export const certificationSchema = z.strictObject({
   id: idField,
@@ -302,9 +334,45 @@ const months = [
   "Dec",
 ];
 
+const monthLookup: Record<string, string> = {
+  jan: "Jan",
+  january: "Jan",
+  feb: "Feb",
+  february: "Feb",
+  mar: "Mar",
+  march: "Mar",
+  apr: "Apr",
+  april: "Apr",
+  may: "May",
+  jun: "Jun",
+  june: "Jun",
+  jul: "Jul",
+  july: "Jul",
+  aug: "Aug",
+  august: "Aug",
+  sep: "Sep",
+  sept: "Sep",
+  september: "Sep",
+  oct: "Oct",
+  october: "Oct",
+  nov: "Nov",
+  november: "Nov",
+  dec: "Dec",
+  december: "Dec",
+};
+
 export function formatYearMonth(value: string): string {
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
-  return match ? `${months[Number(match[2]) - 1]} ${match[1]}` : value;
+  const trimmed = value.trim();
+  const isoMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(trimmed);
+  if (isoMatch) {
+    return `${months[Number(isoMatch[2]) - 1]} ${isoMatch[1]}`;
+  }
+  const namedMatch = /^([A-Za-z]+)\.?\s+(\d{4})$/.exec(trimmed);
+  if (namedMatch) {
+    const abbr = monthLookup[namedMatch[1].toLowerCase()];
+    if (abbr) return `${abbr} ${namedMatch[2]}`;
+  }
+  return value;
 }
 
 export function createResume(): Resume {
@@ -395,7 +463,9 @@ export function exampleResume(): Resume {
       {
         id: crypto.randomUUID(),
         school: "Example University",
+        degreeType: "",
         degree: "BFA, Communication Design",
+        location: "",
         graduation: "2019",
       },
     ],
@@ -631,7 +701,7 @@ export function upgradeWorkspace(parsed: unknown): Workspace {
     const v1 = workspaceV1Schema.safeParse(parsed);
     if (!v1.success) {
       throw new Error(
-        `This is not a supported Hireloom workspace: ${v1.error.issues[0]?.message ?? "invalid data"}`,
+        `This is not a supported ResumeSmith workspace: ${v1.error.issues[0]?.message ?? "invalid data"}`,
       );
     }
     return workspaceSchema.parse({
@@ -658,7 +728,7 @@ export function upgradeWorkspace(parsed: unknown): Workspace {
   }
 
   throw new Error(
-    `This is not a supported Hireloom workspace: ${result.error.issues[0]?.message ?? "invalid data"}`,
+    `This is not a supported ResumeSmith workspace: ${result.error.issues[0]?.message ?? "invalid data"}`,
   );
 }
 
@@ -678,7 +748,7 @@ export function documentFilename(
     .replace(/[^a-zA-Z0-9_-]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 70);
-  return `${safe || "hireloom-resume"}.${extension}`;
+  return `${safe || "resumesmith-resume"}.${extension}`;
 }
 
 export function errorMessage(error: unknown): string {

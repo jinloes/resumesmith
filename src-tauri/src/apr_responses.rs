@@ -75,6 +75,7 @@ pub(crate) fn validate_apr_target(target: &AprTarget) -> CommandResult<()> {
 pub(crate) fn validate_apr_question_answers(
     questions: &[String],
     answers: &[AprQuestionAnswer],
+    allow_empty_answers: bool,
 ) -> CommandResult<()> {
     if questions.len() > MAX_APR_QUESTIONS {
         return Err(format!(
@@ -88,7 +89,7 @@ pub(crate) fn validate_apr_question_answers(
             return Err("APR questions must be unique".to_string());
         }
     }
-    if answers.is_empty() || answers.len() > MAX_APR_QUESTIONS {
+    if (!allow_empty_answers && answers.is_empty()) || answers.len() > MAX_APR_QUESTIONS {
         return Err(format!(
             "APR refinement requires between 1 and {MAX_APR_QUESTIONS} answers"
         ));

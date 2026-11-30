@@ -98,12 +98,13 @@
   letter-spacing: -1px;
 }
 .resume-headline {
-  font-size: 10.5px;
+  font-size: 10px;
+  margin-top: 4px;
   color: #4f6356;
 }
 .resume-contact {
   font-size: 7.5px;
-  margin-top: 6px;
+  margin-top: 3px;
   color: #7d867d;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -118,6 +119,8 @@
   letter-spacing: 1.6px;
   text-transform: uppercase;
   margin: 0 0 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #d7ded8;
 }
 .resume-section p {
   white-space: pre-wrap;

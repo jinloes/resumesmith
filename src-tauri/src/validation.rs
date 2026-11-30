@@ -99,7 +99,17 @@ fn validate_education_item(education: &Education, allow_library_link: bool) -> C
         return Err("Canonical careerLibrary.education items cannot set libraryId".to_string());
     }
     validate_text("education.school", &education.school, MAX_SHORT_TEXT_BYTES)?;
+    validate_text(
+        "education.degreeType",
+        &education.degree_type,
+        MAX_SHORT_TEXT_BYTES,
+    )?;
     validate_text("education.degree", &education.degree, MAX_SHORT_TEXT_BYTES)?;
+    validate_text(
+        "education.location",
+        &education.location,
+        MAX_SHORT_TEXT_BYTES,
+    )?;
     validate_text(
         "education.graduation",
         &education.graduation,

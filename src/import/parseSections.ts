@@ -385,7 +385,9 @@ export function parseEducationBlocks(lines: string[]): Education[] {
       items.push({
         id: current.id,
         school: current.school.slice(0, 500),
+        degreeType: current.degreeType.slice(0, 500),
         degree: current.degree.slice(0, 500),
+        location: current.location.slice(0, 500),
         graduation: current.graduation.slice(0, 500),
       });
     }
@@ -411,10 +413,12 @@ export function parseEducationBlocks(lines: string[]): Education[] {
       items.push({
         id: crypto.randomUUID(),
         school: (firstIsDegree ? parts[1] : parts[0]).slice(0, 500),
+        degreeType: "",
         degree: (firstIsDegree ? parts[0] : parts.slice(1).join(" · ")).slice(
           0,
           500,
         ),
+        location: "",
         graduation: graduation.slice(0, 500),
       });
       continue;
@@ -427,10 +431,12 @@ export function parseEducationBlocks(lines: string[]): Education[] {
           degreeCue.test(withoutYear) && !schoolCue.test(withoutYear)
             ? ""
             : withoutYear,
+        degreeType: "",
         degree:
           degreeCue.test(withoutYear) && !schoolCue.test(withoutYear)
             ? withoutYear
             : "",
+        location: "",
         graduation,
       };
     } else if (!current.degree && degreeCue.test(withoutYear)) {
@@ -450,7 +456,9 @@ export function parseEducationBlocks(lines: string[]): Education[] {
       current = {
         id: crypto.randomUUID(),
         school: withoutYear,
+        degreeType: "",
         degree: "",
+        location: "",
         graduation,
       };
     }

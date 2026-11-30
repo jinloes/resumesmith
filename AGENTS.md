@@ -1,4 +1,4 @@
-# Hireloom Agent Guide
+# ResumeSmith Agent Guide
 
 This file is the repository-level operating guide for coding agents and
 contributors. It applies to the entire repository. More specific `AGENTS.md`

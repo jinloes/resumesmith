@@ -1,4 +1,4 @@
-# Hireloom
+# ResumeSmith
 
 **Your experience, beautifully told.**
 
@@ -36,8 +36,9 @@ desktop AI providers. It does not read your desktop workspace.
 - Personal details including clickable portfolio/LinkedIn and GitHub URLs;
   summary; reorderable experience, **projects** (with clickable URLs),
   education, **certifications** (with clickable credential URLs),
-  **categorized skill groups** (plus flat skills), **custom sections** (such as
-  Volunteering or Awards), and configurable **section order**.
+  a master **skills list** with **AI auto-grouping** into ATS/recruiter-friendly
+  **categorized skill groups** (rendered instead of the flat list when present),
+  **custom sections** (such as Volunteering or Awards), and configurable **section order**.
 - A **Live sheet** preview with estimated page-break markers, an on-demand
   **PDF proof** mode rendering exact PDF pagination and page counts in-studio,
   **90% / 100% / 125% zoom**, click-to-jump section navigation, a collapsible
@@ -75,7 +76,7 @@ Open **Tailor & Coach → Provider Setup** in the desktop app to choose your AI
 provider:
 
 - **GitHub Copilot CLI** (`npm install -g @github/copilot`, then **Sign in with
-  GitHub** inside Hireloom),
+  GitHub** inside ResumeSmith),
 - **OpenAI**, **Anthropic**, or **Google Gemini** (API keys stored in your OS
   credential manager or read from standard environment variables—never written
   to `workspace.json`), or
@@ -86,21 +87,21 @@ audit proposed bullets against your current resume (`Supported`, `Inferred`, or
 `Unsupported`), and cancel any in-flight AI request immediately without losing
 unsaved edits.
 
-Hireloom uses a separate, app-specific Copilot configuration directory, so sign
-in through Hireloom even if you already use Copilot for development. It does not
+ResumeSmith uses a separate, app-specific Copilot configuration directory, so sign
+in through ResumeSmith even if you already use Copilot for development. It does not
 store an API key in the frontend or bundle the CLI. The app invokes the CLI from
 Rust without a shell, sends the prompt through stdin, disables model tools,
 custom instructions, hooks, built-in MCP servers, and remote session sharing,
 and uses a neutral working directory instead of your projects. The subprocess
 retains your real OS home only so the CLI can use the system credential store;
 Copilot, GitHub CLI, cache, temporary, and working files remain redirected to
-Hireloom-owned directories. Whole-resume and APR requests are pinned to
+ResumeSmith-owned directories. Whole-resume and APR requests are pinned to
 `claude-sonnet-5.5` with task-calibrated reasoning effort (`medium` for APR
 accomplishment analysis and `low` for answer-guided refinement and whole-resume
 rewrites). If that model is unavailable to the
 signed-in account or installed CLI, the request fails visibly instead of
 silently switching models. Responses use the CLI's JSON event stream so quoted
-feedback remains valid structured data. Hireloom also accepts the CLI's
+feedback remains valid structured data. ResumeSmith also accepts the CLI's
 commented JSON configuration format while preserving existing settings and
 enforcing its isolation controls.
 
@@ -152,15 +153,18 @@ showing an error. Refinement is unavailable in the browser preview.
 
 - No app analytics, remote fonts, cloud database, or background resume uploads.
 - Desktop resumes live in `workspace.json` within Tauri's app data directory for
-  `app.hireloom.desktop`. On macOS this is typically
-  `~/Library/Application Support/app.hireloom.desktop/`.
+  `app.resumesmith.desktop`. On macOS this is typically
+  `~/Library/Application Support/app.resumesmith.desktop/`.
 - Resume files and JSON/PDF/DOCX exports are **not encrypted**. Use device
   encryption, protect backups, and avoid shared OS accounts.
-- Browser previews use the `hireloom.workspace.v1` localStorage key. Clearing
+- Browser previews use the `resumesmith.workspace.v1` localStorage key. Clearing
   browser data deletes that browser's workspace; export a backup first.
 - Whole-resume AI requests send the summary, work history, projects (excluding
   project URLs), education, certifications (excluding credential URLs), skills,
-  skill groups, professional headline, and job description to GitHub Copilot. APR requests
+  skill groups, professional headline, and job description to your configured AI provider.
+  AI skill-grouping requests send only your skills list, professional headline,
+  and job description to propose categorized groups, ATS formatting
+  improvements, and relevance feedback (without inventing unstated skills). APR requests
   send only the selected accomplishment and its role; an answer-guided
   refinement additionally sends only the nonblank displayed question/answer
   pairs. Dedicated name, email, phone, personal location, website, GitHub,
@@ -175,7 +179,7 @@ showing an error. Refinement is unavailable in the browser preview.
   versions block loading rather than being overwritten.
 
 Use **Document actions → Back up workspace** or **My resumes → Back up all**.
-Imports accept Hireloom version-1 and version-2 JSON backups up to 2 MB (upgrading
+Imports accept ResumeSmith version-1 and version-2 JSON backups up to 2 MB (upgrading
 v1 backups automatically) and add new document copies rather than replacing
 existing work. PDF and DOCX resume imports accept files up to 5 MB and parse
 selectable text locally into a reviewable draft. Up to 50 resumes are supported.
@@ -233,7 +237,7 @@ OS; the GitHub Actions workflow checks frontend and native code across macOS,
 Windows, and Linux without creating a release.
 
 For a faster local macOS bundle, use `npm run tauri build -- --debug --bundles app`.
-The result is `src-tauri/target/debug/bundle/macos/Hireloom.app`. The PDF renderer
+The result is `src-tauri/target/debug/bundle/macos/ResumeSmith.app`. The PDF renderer
 is intentionally lazy-loaded; Vite may warn about the size of that export-only
 chunk.
 
@@ -276,11 +280,11 @@ Noto Sans and Noto Serif are bundled locally under the
 [SIL Open Font License](src/assets/fonts/OFL.txt), from
 [the Noto fonts project](https://github.com/notofonts/noto-fonts). These fonts cover
 Latin, Greek, and Cyrillic; full CJK, emoji, and right-to-left layout support are
-not provided by this MVP. The name Hireloom is a working project name; trademark
+not provided by this MVP. The name ResumeSmith is a working project name; trademark
 and domain availability have not been checked.
 
 ## License
 
-Hireloom is licensed under the
+ResumeSmith is licensed under the
 [PolyForm Noncommercial License 1.0.0](LICENSE.md). Commercial use is not
 permitted without a separate license from the licensor.

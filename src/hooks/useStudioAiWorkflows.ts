@@ -3,6 +3,7 @@ import {
   applyAprRewrite,
   applyPartialProposal,
   applyRoleTailorProposal,
+  applySkillGroupsProposal,
   COPILOT_MODELS,
   defaultAiSettings,
   defaultProposalSelection,
@@ -20,6 +21,8 @@ import {
   type ProviderKind,
   type Resume,
   type RoleTailorProposal,
+  type SkillGroupsApplyOptions,
+  type SkillGroupsProposal,
   type SummaryOptionsProposal,
 } from "../model";
 import {
@@ -30,6 +33,7 @@ import {
   copilotStatus,
   desktop,
   generateResume,
+  generateSkillGroups,
   generateSummaryOptions,
   isAiCancelledError,
   listProviderModels,
@@ -58,6 +62,11 @@ type SummarySuggestion = {
   value: SummaryOptionsProposal;
   source: string;
 };
+type SkillGroupsSuggestion = {
+  value: SkillGroupsProposal;
+  resumeId: string;
+  sourceSkillsKey: string;
+};
 type RoleSuggestion = {
   value: RoleTailorProposal;
   source: string;
@@ -68,6 +77,7 @@ type AprRefinementSuggestion = {
   value: AprRefinement;
   source: AprTarget;
   answers: AprQuestionAnswer[];
+  feedback: string;
 };
 
 function hasDraftFacts(target: Resume): boolean {
@@ -119,9 +129,13 @@ export function useStudioAiWorkflows({
   const [copilot, setCopilot] = useState<CopilotStatus | null>(null);
   const [busy, setBusy] = useState<AiBusyKind>(null);
   const [consent, setConsent] = useState(false);
+  const [tailorInstructions, setTailorInstructions] = useState("");
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
   const [summarySuggestion, setSummarySuggestion] =
     useState<SummarySuggestion | null>(null);
+  const [skillGroupsConsent, setSkillGroupsConsent] = useState(false);
+  const [skillGroupsSuggestion, setSkillGroupsSuggestion] =
+    useState<SkillGroupsSuggestion | null>(null);
   const [roleSuggestion, setRoleSuggestion] = useState<RoleSuggestion | null>(
     null,
   );
@@ -131,15 +145,22 @@ export function useStudioAiWorkflows({
     null,
   );
   const [aprAnswers, setAprAnswers] = useState<string[]>([]);
+  const [aprFeedback, setAprFeedback] = useState("");
   const [aprRefinementConsent, setAprRefinementConsent] = useState(false);
   const [aprRefinement, setAprRefinement] =
     useState<AprRefinementSuggestion | null>(null);
+
+  function changeTailorInstructions(value: string) {
+    setTailorInstructions(value);
+    setConsent(false);
+  }
 
   function resetApr() {
     setAprTarget(null);
     setAprConsent(false);
     setAprSuggestion(null);
     setAprAnswers([]);
+    setAprFeedback("");
     setAprRefinementConsent(false);
     setAprRefinement(null);
   }
@@ -147,6 +168,8 @@ export function useStudioAiWorkflows({
   function resetAiTransientForResumeSwitch(clearAprFull = true) {
     setSuggestion(null);
     setSummarySuggestion(null);
+    setSkillGroupsSuggestion(null);
+    setSkillGroupsConsent(false);
     setRoleSuggestion(null);
     setConsent(false);
     if (clearAprFull) {
@@ -380,7 +403,11 @@ export function useStudioAiWorkflows({
     setBusy("generate");
     setSuggestion(null);
     try {
-      const raw = await generateResume(resume, consent);
+      const raw = await generateResume(
+        resume,
+        consent,
+        tailorInstructions.trim() || undefined,
+      );
       if (requestSeq.current !== seq) return;
       const value = validateProposal(raw, resume);
       setSuggestion({
@@ -418,7 +445,11 @@ export function useStudioAiWorkflows({
     setBusy("summaryOptions");
     setSummarySuggestion(null);
     try {
-      const value = await generateSummaryOptions(resume, consent);
+      const value = await generateSummaryOptions(
+        resume,
+        consent,
+        tailorInstructions.trim() || undefined,
+      );
       if (requestSeq.current !== seq) return;
       setSummarySuggestion({ value, source });
       setNotice({
@@ -455,6 +486,88 @@ export function useStudioAiWorkflows({
     });
   }
 
+  function skillsListKey(skills: string[]): string {
+    return JSON.stringify(skills.map((s) => s.trim()).filter(Boolean));
+  }
+
+  function skillGroupsSourceIsCurrent(
+    currentSuggestion: SkillGroupsSuggestion,
+  ): boolean {
+    if (!resume) return false;
+    return (
+      resume.id === currentSuggestion.resumeId &&
+      skillsListKey(resume.skills) === currentSuggestion.sourceSkillsKey
+    );
+  }
+
+  async function generateSkillGroupsForResume() {
+    if (!resume) return;
+    const nonEmptySkills = resume.skills.map((s) => s.trim()).filter(Boolean);
+    if (!nonEmptySkills.length) {
+      report(
+        new Error(
+          "Add at least one skill to your skills list before auto-grouping.",
+        ),
+      );
+      return;
+    }
+    requestSeq.current += 1;
+    const seq = requestSeq.current;
+    const resumeId = resume.id;
+    const sourceSkillsKey = skillsListKey(resume.skills);
+    setBusy("skillGroups");
+    setSkillGroupsSuggestion(null);
+    try {
+      const value = await generateSkillGroups(
+        resume,
+        skillGroupsConsent,
+        tailorInstructions.trim() || undefined,
+      );
+      if (requestSeq.current !== seq) return;
+      setSkillGroupsSuggestion({ value, resumeId, sourceSkillsKey });
+      setNotice({
+        kind: "success",
+        text: "AI skill groups are ready to review. Your resume has not been changed.",
+      });
+    } catch (error) {
+      if (requestSeq.current === seq) handleAiError(error);
+    } finally {
+      if (requestSeq.current === seq) {
+        setBusy(null);
+        setSkillGroupsConsent(false);
+      }
+    }
+  }
+
+  function applySkillGroupsSuggestion(options?: SkillGroupsApplyOptions) {
+    if (!resume || !skillGroupsSuggestion) return;
+    if (!skillGroupsSourceIsCurrent(skillGroupsSuggestion)) {
+      report(
+        new Error(
+          "Your skills list changed. Regenerate skill groups before applying.",
+        ),
+      );
+      return;
+    }
+    try {
+      const updated = applySkillGroupsProposal(
+        resume,
+        skillGroupsSuggestion.value,
+        options,
+      );
+      recordAiHistory(resume);
+      applyResumeDirect(updated);
+      setSkillGroupsSuggestion(null);
+      setNotice({
+        kind: "success",
+        text: "Skill groups applied. Your skills list is updated and you can undo anytime.",
+        canUndo: true,
+      });
+    } catch (error) {
+      report(error);
+    }
+  }
+
   async function tailorRole(entryId: string) {
     if (!resume) return;
     requestSeq.current += 1;
@@ -463,7 +576,12 @@ export function useStudioAiWorkflows({
     setBusy("tailorRole");
     setRoleSuggestion(null);
     try {
-      const value = await tailorExperienceRole(resume, entryId, consent);
+      const value = await tailorExperienceRole(
+        resume,
+        entryId,
+        consent,
+        tailorInstructions.trim() || undefined,
+      );
       if (requestSeq.current !== seq) return;
       setRoleSuggestion({
         value,
@@ -543,11 +661,12 @@ export function useStudioAiWorkflows({
     }
   }
 
-  function selectAccomplishment(target: AprTarget) {
+  function selectAccomplishment(target: AprTarget, presetFeedback?: string) {
     setAprTarget(target);
     setAprConsent(false);
     setAprSuggestion(null);
     setAprAnswers([]);
+    setAprFeedback(presetFeedback ?? "");
     setAprRefinementConsent(false);
     setAprRefinement(null);
   }
@@ -576,12 +695,19 @@ export function useStudioAiWorkflows({
     setAprRefinementConsent(false);
   }
 
+  function changeAprFeedback(value: string) {
+    setAprFeedback(value);
+    setAprRefinementConsent(false);
+  }
+
   function aprRefinementIsCurrent(
     refinement: AprRefinementSuggestion,
   ): boolean {
     return (
       aprSourceIsCurrent(refinement.source) &&
-      JSON.stringify(currentAprAnswers()) === JSON.stringify(refinement.answers)
+      JSON.stringify(currentAprAnswers()) ===
+        JSON.stringify(refinement.answers) &&
+      aprFeedback.trim() === refinement.feedback
     );
   }
 
@@ -633,11 +759,18 @@ export function useStudioAiWorkflows({
       return;
     }
     const answers = currentAprAnswers();
-    if (!answers.length) {
+    const trimmedFeedback = aprFeedback.trim();
+    if (!answers.length && !trimmedFeedback) {
       setAprRefinementConsent(false);
-      report(new Error("Answer at least one APR question before refining."));
+      report(
+        new Error(
+          "Answer at least one APR question or enter refinement feedback before refining.",
+        ),
+      );
       return;
     }
+    const currentRewrite =
+      aprRefinement?.value.rewrite ?? aprSuggestion.value.rewrite;
     requestSeq.current += 1;
     const seq = requestSeq.current;
     setBusy("refine");
@@ -647,12 +780,15 @@ export function useStudioAiWorkflows({
         aprSuggestion.value.questions,
         answers,
         aprRefinementConsent,
+        trimmedFeedback || undefined,
+        currentRewrite,
       );
       if (requestSeq.current !== seq) return;
       setAprRefinement({
         value,
         source: aprSuggestion.source,
         answers,
+        feedback: trimmedFeedback,
       });
       setNotice({
         kind: "success",
@@ -739,10 +875,19 @@ export function useStudioAiWorkflows({
     setBusy,
     consent,
     setConsent,
+    tailorInstructions,
+    changeTailorInstructions,
     suggestion,
     setSuggestion,
     summarySuggestion,
     setSummarySuggestion,
+    skillGroupsConsent,
+    setSkillGroupsConsent,
+    skillGroupsSuggestion,
+    setSkillGroupsSuggestion,
+    skillGroupsSourceIsCurrent,
+    generateSkillGroupsForResume,
+    applySkillGroupsSuggestion,
     roleSuggestion,
     setRoleSuggestion,
     aprTarget,
@@ -750,6 +895,8 @@ export function useStudioAiWorkflows({
     setAprConsent,
     aprSuggestion,
     aprAnswers,
+    aprFeedback,
+    changeAprFeedback,
     aprRefinementConsent,
     setAprRefinementConsent,
     aprRefinement,

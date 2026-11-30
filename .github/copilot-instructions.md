@@ -1,6 +1,6 @@
-# Hireloom
+# ResumeSmith
 
-Hireloom is a local-first Tauri 2 desktop resume studio (React, TypeScript, Vite,
+ResumeSmith is a local-first Tauri 2 desktop resume studio (React, TypeScript, Vite,
 Rust) with an explicitly labeled browser preview using separate `localStorage`
 and no desktop AI connection.
 

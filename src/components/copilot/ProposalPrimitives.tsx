@@ -6,6 +6,7 @@ export type AiBusyKind =
   | "login"
   | "generate"
   | "summaryOptions"
+  | "skillGroups"
   | "tailorRole"
   | "importCleanup"
   | "analyze"

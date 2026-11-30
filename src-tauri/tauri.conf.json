@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hireloom",
+  "productName": "ResumeSmith",
   "version": "0.1.0",
-  "identifier": "app.hireloom.desktop",
+  "identifier": "app.resumesmith.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Hireloom",
+        "title": "ResumeSmith",
         "width": 1440,
         "height": 940,
         "minWidth": 1024,
@@ -28,7 +28,7 @@
     "targets": "all",
     "category": "Productivity",
     "shortDescription": "A local-first AI resume workspace",
-    "longDescription": "Hireloom is a local-first desktop workspace for crafting polished resumes with an isolated GitHub Copilot bridge.",
+    "longDescription": "ResumeSmith is a local-first desktop workspace for crafting polished resumes with an isolated AI bridge.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

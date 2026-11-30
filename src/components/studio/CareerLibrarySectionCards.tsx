@@ -6,7 +6,11 @@ import {
   Layers,
   Trash2,
 } from "lucide-react";
-import { formatYearMonth, type CareerLibrary } from "../../model";
+import {
+  formatEducationDegree,
+  formatYearMonth,
+  type CareerLibrary,
+} from "../../model";
 
 export function CareerLibrarySectionCards({
   library,
@@ -235,7 +239,9 @@ export function CareerLibrarySectionCards({
                 <div>
                   <strong>{edu.school || "School"}</strong>
                   <span>
-                    {[edu.degree, edu.graduation].filter(Boolean).join(" · ")}
+                    {[formatEducationDegree(edu), edu.location, edu.graduation]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </div>
               </label>

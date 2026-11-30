@@ -1,6 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Check,
   CheckCheck,
+  ClipboardPaste,
+  Copy,
   LoaderCircle,
   ShieldCheck,
   Sparkles,
@@ -15,6 +18,7 @@ import {
 } from "../../model";
 import { desktop } from "../../platform";
 import { Field } from "../Editor";
+import { buildAprAgentPrompt, parseAprAgentAnswers } from "./aprAgentHandoff";
 import type { KeywordEntry } from "./KeywordTriageCard";
 import {
   findGroundingItem,
@@ -42,6 +46,8 @@ export function AprCoachingSection({
   onDiscardApr,
   aprAnswers,
   onAprAnswer,
+  aprFeedback = "",
+  onAprFeedback,
   aprRefinementConsent,
   onAprRefinementConsent,
   onRefineApr,
@@ -68,6 +74,8 @@ export function AprCoachingSection({
   onDiscardApr: () => void;
   aprAnswers: string[];
   onAprAnswer: (index: number, value: string) => void;
+  aprFeedback?: string;
+  onAprFeedback?: (value: string) => void;
   aprRefinementConsent: boolean;
   onAprRefinementConsent: (value: boolean) => void;
   onRefineApr: () => void;
@@ -76,6 +84,79 @@ export function AprCoachingSection({
   onApplyAprRefinement: () => void;
 }) {
   const requestCardRef = useRef<HTMLDivElement>(null);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteDraft, setPasteDraft] = useState("");
+  const [handoffStatus, setHandoffStatus] = useState<string | null>(null);
+  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [prevAnalysis, setPrevAnalysis] = useState<AprAnalysis | null>(
+    aprAnalysis,
+  );
+  if (aprAnalysis !== prevAnalysis) {
+    setPrevAnalysis(aprAnalysis);
+    setPasteOpen(false);
+    setPasteDraft("");
+    setHandoffStatus(null);
+    setHandoffError(null);
+    setCopiedPrompt(false);
+  }
+
+  useEffect(() => {
+    if (!copiedPrompt) return;
+    const timer = window.setTimeout(() => setCopiedPrompt(false), 2_500);
+    return () => window.clearTimeout(timer);
+  }, [copiedPrompt]);
+
+  async function handleCopyAgentPrompt() {
+    if (!aprAnalysis) return;
+    const prompt = buildAprAgentPrompt({
+      role: aprAnalysis.target.role,
+      bullet: aprAnalysis.target.bullet,
+      focusKeyword: aprAnalysis.target.focusKeyword,
+      questions: aprAnalysis.questions,
+    });
+    setHandoffError(null);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard API unavailable");
+      }
+      await navigator.clipboard.writeText(prompt);
+      setCopiedPrompt(true);
+      setHandoffStatus(
+        "Copied prompt for your external AI agent. Paste its reply below when ready.",
+      );
+    } catch {
+      setCopiedPrompt(false);
+      setHandoffStatus(null);
+      setHandoffError(
+        "Could not write to the clipboard automatically. Check browser/system clipboard permissions and try again.",
+      );
+    }
+  }
+
+  function handleImportPastedAnswers() {
+    if (!aprAnalysis) return;
+    const { answers } = parseAprAgentAnswers(
+      pasteDraft,
+      aprAnalysis.questions.length,
+    );
+    if (answers.length === 0) {
+      setHandoffStatus(null);
+      setHandoffError(
+        "No matching answers found. Paste replies formatted as A1: ..., A2: ..., numbered lines, or JSON.",
+      );
+      return;
+    }
+    for (const { index, value } of answers) {
+      onAprAnswer(index, value);
+    }
+    setHandoffError(null);
+    setHandoffStatus(
+      `Filled ${answers.length} of ${aprAnalysis.questions.length} ${aprAnalysis.questions.length === 1 ? "answer" : "answers"}. Review them before refining.`,
+    );
+    setPasteDraft("");
+    setPasteOpen(false);
+  }
 
   useEffect(() => {
     if (!aprTarget) return;
@@ -88,6 +169,76 @@ export function AprCoachingSection({
       block: "nearest",
     });
   }, [aprTarget]);
+
+  function summarizeBulletOption(text: string): string {
+    const collapsed = text.replace(/\s+/g, " ").trim();
+    return collapsed.length > 96 ? `${collapsed.slice(0, 93)}…` : collapsed;
+  }
+
+  const accomplishmentGroups = [
+    ...resume.experience
+      .map((experience) => {
+        const items = experience.bullets
+          .map((text, bulletIndex) => ({ text, bulletIndex }))
+          .filter(({ text }) => text.trim())
+          .map(({ text, bulletIndex }) => ({
+            key: `${experience.id}::${bulletIndex}`,
+            label: summarizeBulletOption(text),
+            target: {
+              resumeId: resume.id,
+              experienceId: experience.id,
+              bulletIndex,
+              role: experience.role,
+              bullet: text,
+              ...(aprFocusKeyword ? { focusKeyword: aprFocusKeyword } : {}),
+            } satisfies AprTarget,
+          }));
+        return {
+          id: experience.id,
+          label: experience.role.trim() || "Untitled role",
+          items,
+        };
+      })
+      .filter((group) => group.items.length > 0),
+    ...resume.projects
+      .map((project) => {
+        const roleLabel = projectRoleLabel(project);
+        const items = project.bullets
+          .map((text, bulletIndex) => ({ text, bulletIndex }))
+          .filter(({ text }) => text.trim())
+          .map(({ text, bulletIndex }) => ({
+            key: `${project.id}::${bulletIndex}`,
+            label: summarizeBulletOption(text),
+            target: {
+              resumeId: resume.id,
+              experienceId: project.id,
+              bulletIndex,
+              role: roleLabel,
+              bullet: text,
+              ...(aprFocusKeyword ? { focusKeyword: aprFocusKeyword } : {}),
+            } satisfies AprTarget,
+          }));
+        return {
+          id: project.id,
+          label: project.name.trim() || "Untitled project",
+          items,
+        };
+      })
+      .filter((group) => group.items.length > 0),
+  ];
+
+  const accomplishmentByKey = new Map(
+    accomplishmentGroups.flatMap((group) =>
+      group.items.map((item) => [item.key, item.target] as const),
+    ),
+  );
+  const selectedAccomplishmentKey =
+    aprTarget && aprTarget.resumeId === resume.id
+      ? `${aprTarget.experienceId}::${aprTarget.bulletIndex}`
+      : "";
+  const validSelectedKey = accomplishmentByKey.has(selectedAccomplishmentKey)
+    ? selectedAccomplishmentKey
+    : "";
 
   return (
     <section
@@ -127,6 +278,50 @@ export function AprCoachingSection({
             <X size={12} /> Clear
           </button>
         </div>
+      )}
+      {accomplishmentGroups.length > 0 ? (
+        <div className="field apr-accomplishment-picker">
+          <label htmlFor="apr-accomplishment-select">
+            Accomplishment to coach
+          </label>
+          <select
+            id="apr-accomplishment-select"
+            value={validSelectedKey}
+            disabled={Boolean(busy)}
+            onChange={(event) => {
+              const key = event.target.value;
+              if (!key) {
+                onDiscardApr();
+                return;
+              }
+              const next = accomplishmentByKey.get(key);
+              if (next) onSelectApr(next);
+            }}
+          >
+            <option value="">Select an accomplishment…</option>
+            {accomplishmentGroups.map((group) => (
+              <optgroup key={group.id} label={group.label}>
+                {group.items.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          {!aprTarget && (
+            <p className="fine-print">
+              Pick an accomplishment above, or click{" "}
+              <strong>Coach with APR</strong> under any highlight on the Content
+              tab.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="fine-print">
+          Add a nonempty experience or project accomplishment on the Content tab
+          to analyze it.
+        </p>
       )}
       {aprTarget && (
         <div ref={requestCardRef} className="apr-request-card">
@@ -271,7 +466,79 @@ export function AprCoachingSection({
           )}
           {aprAnalysis.questions.length > 0 && (
             <div className="proposal-notes apr-questions">
-              <h3>Questions to strengthen the result</h3>
+              <div className="apr-questions-header">
+                <h3>Questions to strengthen the result</h3>
+                <div className="apr-handoff-actions">
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    onClick={() => void handleCopyAgentPrompt()}
+                  >
+                    {copiedPrompt ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedPrompt ? "Prompt copied" : "Copy agent prompt"}
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    aria-expanded={pasteOpen}
+                    onClick={() => {
+                      setPasteOpen((prev) => !prev);
+                      setHandoffError(null);
+                    }}
+                  >
+                    <ClipboardPaste size={13} />
+                    {pasteOpen ? "Hide paste box" : "Paste answers"}
+                  </button>
+                </div>
+              </div>
+              <p className="fine-print">
+                Working from another machine? Copy a structured prompt for your
+                external AI agent, then paste its full reply to fill these
+                fields.
+              </p>
+              {handoffStatus && (
+                <p className="fine-print apr-handoff-status" role="status">
+                  {handoffStatus}
+                </p>
+              )}
+              {handoffError && (
+                <p className="inline-error" role="alert">
+                  {handoffError}
+                </p>
+              )}
+              {pasteOpen && (
+                <div className="apr-handoff-paste">
+                  <Field
+                    label="Paste agent reply"
+                    value={pasteDraft}
+                    onChange={setPasteDraft}
+                    multiline
+                    rows={4}
+                    maxLength={12_000}
+                    placeholder="Paste A1: ... A2: ..., numbered answers, or JSON from your external AI agent"
+                  />
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      className="button primary small"
+                      disabled={!pasteDraft.trim()}
+                      onClick={handleImportPastedAnswers}
+                    >
+                      Fill answers
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      onClick={() => {
+                        setPasteOpen(false);
+                        setHandoffError(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
               {aprAnalysis.questions.map((question, index) => (
                 <div className="apr-answer" key={question}>
                   <p>{question}</p>
@@ -286,66 +553,124 @@ export function AprCoachingSection({
                   />
                 </div>
               ))}
-              <div className="apr-refinement-request">
-                <p className="privacy-note apr-disclosure">
-                  <ShieldCheck size={18} />
-                  <span>
-                    A refinement sends only the role, original bullet, and your
-                    nonblank question-and-answer pairs. Unanswered questions,
-                    resume IDs, APR feedback, the initial rewrite, contact
-                    details, and all other resume data stay local.
-                  </span>
-                </p>
-                <label className="consent-check">
-                  <input
-                    type="checkbox"
-                    checked={aprRefinementConsent}
-                    onChange={(event) =>
-                      onAprRefinementConsent(event.target.checked)
-                    }
-                    disabled={busy === "refine" || !desktop || aprStale}
-                  />
-                  <span>
-                    Send these nonblank answers with the selected role and
-                    bullet to {activeProviderLabel} for this refinement request.
-                  </span>
-                </label>
-                <button
-                  type="button"
-                  className="button primary generate-button"
-                  disabled={
-                    !desktop ||
-                    !providerReady ||
-                    aprStale ||
-                    !aprAnswers.some((answer) => answer.trim()) ||
-                    !aprRefinementConsent ||
-                    Boolean(busy)
-                  }
-                  onClick={onRefineApr}
-                >
-                  {busy === "refine" ? (
-                    <LoaderCircle className="spin" size={17} />
-                  ) : (
-                    <Sparkles size={17} />
-                  )}
-                  {busy === "refine"
-                    ? "Refining rewrite…"
-                    : "Refine rewrite with answers"}
-                </button>
-                {!desktop && (
-                  <p className="fine-print" role="status">
-                    APR refinement is available only in the desktop app.
-                  </p>
-                )}
-                {desktop && !providerReady && (
-                  <p className="fine-print" role="status">
-                    Configure {activeProviderLabel} in Provider Setup before
-                    refining this rewrite.
-                  </p>
-                )}
-              </div>
             </div>
           )}
+          <div className="proposal-notes apr-refinement-request">
+            {onAprFeedback && (
+              <div className="refinement-feedback-block">
+                <Field
+                  label="Refinement feedback (optional)"
+                  value={aprFeedback}
+                  onChange={onAprFeedback}
+                  multiline
+                  rows={2}
+                  maxLength={2_000}
+                  placeholder="e.g. Make it less jargony for hiring managers and recruiters—avoid low-level terms like old-gen heap."
+                  hint="Optional. Steer tone, audience, or conciseness; can be used with or without Q&A answers."
+                />
+                <div
+                  className="feedback-preset-row"
+                  role="group"
+                  aria-label="Quick APR feedback presets"
+                >
+                  {[
+                    {
+                      label: "Less jargon (recruiter-friendly)",
+                      text: "Make it less jargony and more accessible for hiring managers and recruiters.",
+                    },
+                    {
+                      label: "More concise",
+                      text: "Make the wording tighter and more concise.",
+                    },
+                    {
+                      label: "Business impact",
+                      text: "Emphasize business and user impact over low-level implementation details.",
+                    },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className="feedback-preset-chip"
+                      onClick={() => {
+                        const trimmed = aprFeedback.trim();
+                        if (trimmed.includes(preset.text)) return;
+                        onAprFeedback(
+                          trimmed ? `${trimmed} ${preset.text}` : preset.text,
+                        );
+                      }}
+                    >
+                      + {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <p className="privacy-note apr-disclosure">
+              <ShieldCheck size={18} />
+              <span>
+                A refinement sends only the role, original bullet, your nonblank
+                question-and-answer pairs
+                {aprFeedback.trim()
+                  ? ", your refinement feedback, and the current draft rewrite"
+                  : ""}
+                . Unanswered questions, resume IDs, APR rubric feedback, contact
+                details, and all other resume data stay local.
+              </span>
+            </p>
+            <label className="consent-check">
+              <input
+                type="checkbox"
+                checked={aprRefinementConsent}
+                onChange={(event) =>
+                  onAprRefinementConsent(event.target.checked)
+                }
+                disabled={busy === "refine" || !desktop || aprStale}
+              />
+              <span>
+                Send these nonblank answers
+                {aprFeedback.trim() ? " and refinement feedback" : ""} with the
+                selected role and bullet to {activeProviderLabel} for this
+                refinement request.
+              </span>
+            </label>
+            <button
+              type="button"
+              className="button primary generate-button"
+              disabled={
+                !desktop ||
+                !providerReady ||
+                aprStale ||
+                (!aprAnswers.some((answer) => answer.trim()) &&
+                  !aprFeedback.trim()) ||
+                !aprRefinementConsent ||
+                Boolean(busy)
+              }
+              onClick={onRefineApr}
+            >
+              {busy === "refine" ? (
+                <LoaderCircle className="spin" size={17} />
+              ) : (
+                <Sparkles size={17} />
+              )}
+              {busy === "refine"
+                ? "Refining rewrite…"
+                : !aprAnswers.some((answer) => answer.trim()) &&
+                    aprFeedback.trim()
+                  ? "Refine rewrite with feedback"
+                  : "Refine rewrite with answers"}
+            </button>
+            {!desktop && (
+              <p className="fine-print" role="status">
+                APR refinement is available only in the desktop app.
+              </p>
+            )}
+            {desktop && !providerReady && (
+              <p className="fine-print" role="status">
+                Configure {activeProviderLabel} in Provider Setup before
+                refining this rewrite.
+              </p>
+            )}
+          </div>
           {aprRefinement && (
             <section
               className="apr-refinement"
@@ -398,115 +723,6 @@ export function AprCoachingSection({
           </button>
         </section>
       )}
-      <div className="accomplishment-groups">
-        {resume.experience.map((experience) => {
-          const accomplishments = experience.bullets
-            .map((text, bulletIndex) => ({ text, bulletIndex }))
-            .filter(({ text }) => text.trim());
-          if (!accomplishments.length) return null;
-          return (
-            <div className="accomplishment-group" key={experience.id}>
-              <h3>{experience.role.trim() || "Untitled role"}</h3>
-              <ul>
-                {accomplishments.map(({ text, bulletIndex }) => {
-                  const selected =
-                    aprTarget?.resumeId === resume.id &&
-                    aprTarget.experienceId === experience.id &&
-                    aprTarget.bulletIndex === bulletIndex;
-                  return (
-                    <li key={bulletIndex}>
-                      <p>{text}</p>
-                      <div className="button-row">
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          aria-pressed={selected}
-                          onClick={() =>
-                            onSelectApr({
-                              resumeId: resume.id,
-                              experienceId: experience.id,
-                              bulletIndex,
-                              role: experience.role,
-                              bullet: text,
-                              ...(aprFocusKeyword
-                                ? { focusKeyword: aprFocusKeyword }
-                                : {}),
-                            })
-                          }
-                        >
-                          Analyze with APR
-                        </button>
-                        {selected && (
-                          <span className="apr-selected-badge">Selected</span>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
-        {resume.projects.map((project) => {
-          const accomplishments = project.bullets
-            .map((text, bulletIndex) => ({ text, bulletIndex }))
-            .filter(({ text }) => text.trim());
-          if (!accomplishments.length) return null;
-          const roleLabel = projectRoleLabel(project);
-          return (
-            <div className="accomplishment-group" key={project.id}>
-              <h3>{project.name.trim() || "Untitled project"}</h3>
-              <ul>
-                {accomplishments.map(({ text, bulletIndex }) => {
-                  const selected =
-                    aprTarget?.resumeId === resume.id &&
-                    aprTarget.experienceId === project.id &&
-                    aprTarget.bulletIndex === bulletIndex;
-                  return (
-                    <li key={bulletIndex}>
-                      <p>{text}</p>
-                      <div className="button-row">
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          aria-pressed={selected}
-                          onClick={() =>
-                            onSelectApr({
-                              resumeId: resume.id,
-                              experienceId: project.id,
-                              bulletIndex,
-                              role: roleLabel,
-                              bullet: text,
-                              ...(aprFocusKeyword
-                                ? { focusKeyword: aprFocusKeyword }
-                                : {}),
-                            })
-                          }
-                        >
-                          Analyze with APR
-                        </button>
-                        {selected && (
-                          <span className="apr-selected-badge">Selected</span>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
-        {!resume.experience.some((experience) =>
-          experience.bullets.some((text) => text.trim()),
-        ) &&
-          !resume.projects.some((project) =>
-            project.bullets.some((text) => text.trim()),
-          ) && (
-            <p className="fine-print">
-              Add a nonempty experience or project accomplishment to analyze it.
-            </p>
-          )}
-      </div>
     </section>
   );
 }

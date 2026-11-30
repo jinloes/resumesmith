@@ -8,12 +8,40 @@ import type { Resume } from "./schemas";
 export type { JobKeyword };
 
 export function resumeTotalSkillCount(resume: Resume): number {
-  const flat = resume.skills.filter((skill) => skill.trim()).length;
-  const grouped = resume.skillGroups.reduce(
-    (sum, group) => sum + group.items.filter((item) => item.trim()).length,
-    0,
-  );
-  return flat + grouped;
+  const unique = new Set<string>();
+  for (const skill of resume.skills) {
+    const trimmed = skill.trim().toLowerCase();
+    if (trimmed) unique.add(trimmed);
+  }
+  for (const group of resume.skillGroups) {
+    for (const item of group.items) {
+      const trimmed = item.trim().toLowerCase();
+      if (trimmed) unique.add(trimmed);
+    }
+  }
+  return unique.size;
+}
+
+export function findUngroupedSkills(resume: Resume): string[] {
+  const grouped = new Set<string>();
+  for (const group of resume.skillGroups) {
+    for (const item of group.items) {
+      const trimmed = item.trim().toLowerCase();
+      if (trimmed) grouped.add(trimmed);
+    }
+  }
+  const seen = new Set<string>();
+  const ungrouped: string[] = [];
+  for (const raw of resume.skills) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    if (!grouped.has(lower) && !seen.has(lower)) {
+      seen.add(lower);
+      ungrouped.push(trimmed);
+    }
+  }
+  return ungrouped;
 }
 
 export function resumeReadiness(resume: Resume) {
@@ -163,22 +191,22 @@ export function estimatePageCount(resume: Resume): {
   if (resume.certifications.length > 0) {
     lines += 2 + resume.certifications.length * 1.4;
   }
-  const hasSkills =
-    resume.skills.some((s) => s.trim()) ||
-    resume.skillGroups.some((g) => g.items.some((i) => i.trim()));
-  if (hasSkills) {
+  const nonEmptySkillGroups = resume.skillGroups.filter(
+    (g) => g.category.trim() || g.items.some((i) => i.trim()),
+  );
+  const flatSkills = resume.skills.filter((s) => s.trim());
+  if (nonEmptySkillGroups.length > 0 || flatSkills.length > 0) {
     lines += 2;
-    if (resume.skillGroups.length > 0) {
-      for (const group of resume.skillGroups) {
+    if (nonEmptySkillGroups.length > 0) {
+      for (const group of nonEmptySkillGroups) {
         const text = `${group.category}: ${group.items.join(" · ")}`;
         if (text.trim())
           lines += Math.max(1, Math.ceil(text.length / charsPerLine));
       }
-    }
-    if (resume.skills.some((s) => s.trim())) {
+    } else {
       lines += Math.max(
         1,
-        Math.ceil(resume.skills.join(" · ").length / charsPerLine),
+        Math.ceil(flatSkills.join(" · ").length / charsPerLine),
       );
     }
   }

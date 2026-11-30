@@ -87,8 +87,7 @@ fn cancel_ai_request(state: State<'_, AppState>) -> CommandResult<bool> {
 
 #[tauri::command]
 fn load_workspace(app: AppHandle) -> CommandResult<Option<Workspace>> {
-    let path = workspace_path(&app)?;
-    load_workspace_from_path(&path)
+    load_workspace_for_app(&app)
 }
 
 #[tauri::command]
@@ -262,6 +261,7 @@ async fn generate_resume(
     app: AppHandle,
     state: State<'_, AppState>,
     resume: Resume,
+    custom_instructions: Option<String>,
     consent: bool,
 ) -> CommandResult<AiProposal> {
     ensure_consent(consent)?;
@@ -270,7 +270,7 @@ async fn generate_resume(
     let _guard = generation_lock.lock().await;
     let (cancel, _cancel_guard) = begin_cancellable_ai_run(&state.active_cancel)?;
     tauri::async_runtime::spawn_blocking(move || {
-        generate_resume_with_provider(&app, &resume, &cancel)
+        generate_resume_with_provider(&app, &resume, custom_instructions.as_deref(), &cancel)
     })
     .await
     .map_err(|error| format!("Resume generation worker failed: {error}"))?
@@ -281,6 +281,7 @@ async fn generate_summary_options(
     app: AppHandle,
     state: State<'_, AppState>,
     resume: Resume,
+    custom_instructions: Option<String>,
     consent: bool,
 ) -> CommandResult<SummaryOptionsProposal> {
     ensure_consent(consent)?;
@@ -289,10 +290,35 @@ async fn generate_summary_options(
     let _guard = generation_lock.lock().await;
     let (cancel, _cancel_guard) = begin_cancellable_ai_run(&state.active_cancel)?;
     tauri::async_runtime::spawn_blocking(move || {
-        generate_summary_options_with_provider(&app, &resume, &cancel)
+        generate_summary_options_with_provider(
+            &app,
+            &resume,
+            custom_instructions.as_deref(),
+            &cancel,
+        )
     })
     .await
     .map_err(|error| format!("Summary options worker failed: {error}"))?
+}
+
+#[tauri::command]
+async fn generate_skill_groups(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    resume: Resume,
+    custom_instructions: Option<String>,
+    consent: bool,
+) -> CommandResult<SkillGroupsProposal> {
+    ensure_consent(consent)?;
+    validate_resume(&resume)?;
+    let generation_lock = state.generation_lock.clone();
+    let _guard = generation_lock.lock().await;
+    let (cancel, _cancel_guard) = begin_cancellable_ai_run(&state.active_cancel)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        generate_skill_groups_with_provider(&app, &resume, custom_instructions.as_deref(), &cancel)
+    })
+    .await
+    .map_err(|error| format!("Skill grouping worker failed: {error}"))?
 }
 
 #[tauri::command]
@@ -301,6 +327,7 @@ async fn tailor_experience_role(
     state: State<'_, AppState>,
     resume: Resume,
     entry_id: String,
+    custom_instructions: Option<String>,
     consent: bool,
 ) -> CommandResult<RoleTailorProposal> {
     ensure_consent(consent)?;
@@ -310,7 +337,13 @@ async fn tailor_experience_role(
     let _guard = generation_lock.lock().await;
     let (cancel, _cancel_guard) = begin_cancellable_ai_run(&state.active_cancel)?;
     tauri::async_runtime::spawn_blocking(move || {
-        tailor_experience_role_with_provider(&app, &resume, &entry_id, &cancel)
+        tailor_experience_role_with_provider(
+            &app,
+            &resume,
+            &entry_id,
+            custom_instructions.as_deref(),
+            &cancel,
+        )
     })
     .await
     .map_err(|error| format!("Role tailoring worker failed: {error}"))?
@@ -369,22 +402,34 @@ async fn analyze_accomplishment(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn refine_accomplishment(
     app: AppHandle,
     state: State<'_, AppState>,
     target: AprTarget,
     questions: Vec<String>,
     answers: Vec<AprQuestionAnswer>,
+    feedback: Option<String>,
+    current_rewrite: Option<String>,
     consent: bool,
 ) -> CommandResult<AprRefinement> {
     ensure_consent(consent)?;
     validate_apr_target(&target)?;
-    validate_apr_question_answers(&questions, &answers)?;
+    let has_feedback = feedback.as_deref().is_some_and(|t| !t.trim().is_empty());
+    validate_apr_question_answers(&questions, &answers, has_feedback)?;
     let generation_lock = state.generation_lock.clone();
     let _guard = generation_lock.lock().await;
     let (cancel, _cancel_guard) = begin_cancellable_ai_run(&state.active_cancel)?;
     tauri::async_runtime::spawn_blocking(move || {
-        refine_accomplishment_with_provider(&app, &target, &questions, &answers, &cancel)
+        refine_accomplishment_with_provider(
+            &app,
+            &target,
+            &questions,
+            &answers,
+            feedback.as_deref(),
+            current_rewrite.as_deref(),
+            &cancel,
+        )
     })
     .await
     .map_err(|error| format!("Accomplishment refinement worker failed: {error}"))?
@@ -409,13 +454,14 @@ pub fn run() {
             copilot_login,
             generate_resume,
             generate_summary_options,
+            generate_skill_groups,
             tailor_experience_role,
             structure_imported_resume,
             analyze_accomplishment,
             refine_accomplishment
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Hireloom");
+        .expect("error while building ResumeSmith");
     app.run(|app_handle, event| {
         if let RunEvent::ExitRequested { api, .. } = event {
             if let Some(window) = app_handle.get_webview_window("main") {

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::{env, path::Path, time::Duration};
 
 pub const AI_SETTINGS_FILE: &str = "ai-settings.json";
-pub const KEYRING_SERVICE: &str = "app.hireloom.desktop";
+pub const KEYRING_SERVICE: &str = "app.resumesmith.desktop";
 pub const DEFAULT_COPILOT_MODEL: &str = "claude-sonnet-5.5";
 pub const DEFAULT_VERIFIER_MODEL: &str = "gpt-6.1-terra";
 pub const DEFAULT_OLLAMA_BASE_URL: &str = "http://127.0.0.1:11434/v1";
@@ -66,7 +66,7 @@ impl ProviderKind {
             Self::Openai => Some("OPENAI_API_KEY"),
             Self::Anthropic => Some("ANTHROPIC_API_KEY"),
             Self::Gemini => Some("GEMINI_API_KEY"),
-            Self::Ollama => Some("HIRELOOM_COMPATIBLE_API_KEY"),
+            Self::Ollama => Some("RESUMESMITH_COMPATIBLE_API_KEY"),
         }
     }
 }

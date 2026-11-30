@@ -41,6 +41,7 @@ export function StudioDocumentToolbar({
   onDuplicateResume,
   onTriggerResumeImport,
   onSaveToCareerLibrary,
+  onCopyLinkedIn,
   onExportBackup,
   onTriggerBackupImport,
   onRequestDeleteResume,
@@ -64,6 +65,7 @@ export function StudioDocumentToolbar({
   onDuplicateResume: () => void;
   onTriggerResumeImport: () => void;
   onSaveToCareerLibrary: () => void;
+  onCopyLinkedIn: () => void;
   onExportBackup: () => void;
   onTriggerBackupImport: () => void;
   onRequestDeleteResume: () => void;
@@ -297,6 +299,14 @@ export function StudioDocumentToolbar({
                   }}
                 >
                   <BookMarked size={14} /> Save to Career Library
+                </button>
+                <button
+                  onClick={() => {
+                    onCopyLinkedIn();
+                    setShowTools(false);
+                  }}
+                >
+                  <Copy size={14} /> Copy highlights for LinkedIn
                 </button>
                 <button
                   onClick={() => {

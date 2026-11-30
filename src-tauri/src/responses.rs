@@ -317,7 +317,13 @@ fn validate_imported_structure(draft: &ImportedStructureProposal) -> CommandResu
     }
     for edu in &draft.education {
         validate_text("education.school", &edu.school, MAX_SHORT_TEXT_BYTES)?;
+        validate_text(
+            "education.degreeType",
+            &edu.degree_type,
+            MAX_SHORT_TEXT_BYTES,
+        )?;
         validate_text("education.degree", &edu.degree, MAX_SHORT_TEXT_BYTES)?;
+        validate_text("education.location", &edu.location, MAX_SHORT_TEXT_BYTES)?;
         validate_text(
             "education.graduation",
             &edu.graduation,
@@ -397,6 +403,161 @@ pub(crate) fn parse_grounding_response(
         }
     }
     Err(last_error.unwrap_or_else(|| "Verifier response was empty".to_string()))
+}
+
+pub(crate) fn parse_skill_groups_response(
+    output: &[u8],
+    allowed_skills: &[String],
+) -> CommandResult<SkillGroupsProposal> {
+    let allowed: HashSet<String> = allowed_skills
+        .iter()
+        .map(|skill| skill.trim().to_lowercase())
+        .filter(|skill| !skill.is_empty())
+        .collect();
+    if allowed.is_empty() {
+        return Err("No supplied skills to group".to_string());
+    }
+    let mut last_error = None;
+    for candidate in json_candidates(output)? {
+        match serde_json::from_str::<SkillGroupsProposal>(&candidate) {
+            Ok(proposal) => match validate_skill_groups_proposal(&proposal, &allowed) {
+                Ok(cleaned) => return Ok(cleaned),
+                Err(err) => last_error = Some(err),
+            },
+            Err(error) => {
+                last_error = Some(format!(
+                    "AI response is not valid skill groups JSON: {error}"
+                ))
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "AI response was empty".to_string()))
+}
+
+fn validate_skill_groups_proposal(
+    proposal: &SkillGroupsProposal,
+    allowed_lower: &HashSet<String>,
+) -> CommandResult<SkillGroupsProposal> {
+    if proposal.groups.is_empty() || proposal.groups.len() > MAX_SKILL_GROUPS {
+        return Err(format!(
+            "Skill groups proposal must contain between 1 and {MAX_SKILL_GROUPS} groups"
+        ));
+    }
+    if proposal.notes.len() > MAX_PROPOSAL_NOTES {
+        return Err(format!(
+            "Skill groups proposal may contain at most {MAX_PROPOSAL_NOTES} notes"
+        ));
+    }
+    if proposal.formatting_suggestions.len() > 20 {
+        return Err(
+            "Skill groups proposal may contain at most 20 formatting suggestions".to_string(),
+        );
+    }
+    if proposal.relevance_feedback.len() > 30 {
+        return Err(
+            "Skill groups proposal may contain at most 30 relevance feedback items".to_string(),
+        );
+    }
+    for note in &proposal.notes {
+        validate_text("skillGroups.note", note, MAX_BULLET_BYTES)?;
+    }
+
+    let mut cleaned_groups = Vec::with_capacity(proposal.groups.len());
+    for group in &proposal.groups {
+        validate_nonempty_text(
+            "skillGroups.category",
+            &group.category,
+            MAX_SHORT_TEXT_BYTES,
+        )?;
+        if group.items.is_empty() || group.items.len() > MAX_SKILLS_PER_GROUP {
+            return Err(format!(
+                "Each skill group must contain between 1 and {MAX_SKILLS_PER_GROUP} skills"
+            ));
+        }
+        let mut cleaned_items = Vec::with_capacity(group.items.len());
+        let mut seen_in_group = HashSet::with_capacity(group.items.len());
+        for item in &group.items {
+            validate_nonempty_text("skillGroups.item", item, 100)?;
+            let trimmed = item.trim();
+            let lower = trimmed.to_lowercase();
+            if !allowed_lower.contains(&lower) {
+                return Err(format!(
+                    "AI proposed a skill not present in your skills list: {trimmed}"
+                ));
+            }
+            if seen_in_group.insert(lower) {
+                cleaned_items.push(trimmed.to_string());
+            }
+        }
+        cleaned_groups.push(ProposedSkillGroup {
+            category: group.category.trim().to_string(),
+            items: cleaned_items,
+        });
+    }
+
+    let mut cleaned_formatting = Vec::with_capacity(proposal.formatting_suggestions.len());
+    let mut seen_formatting = HashSet::with_capacity(proposal.formatting_suggestions.len());
+    for item in &proposal.formatting_suggestions {
+        validate_nonempty_text("skillGroups.formatting.skill", &item.skill, 100)?;
+        validate_nonempty_text("skillGroups.formatting.suggested", &item.suggested, 100)?;
+        validate_nonempty_text(
+            "skillGroups.formatting.reason",
+            &item.reason,
+            MAX_SHORT_TEXT_BYTES,
+        )?;
+        let skill_trimmed = item.skill.trim();
+        let suggested_trimmed = item.suggested.trim();
+        let lower = skill_trimmed.to_lowercase();
+        if !allowed_lower.contains(&lower) {
+            return Err(format!(
+                "AI suggested formatting for a skill not present in your skills list: {skill_trimmed}"
+            ));
+        }
+        if suggested_trimmed != skill_trimmed && seen_formatting.insert(lower) {
+            cleaned_formatting.push(SkillFormattingSuggestion {
+                skill: skill_trimmed.to_string(),
+                suggested: suggested_trimmed.to_string(),
+                reason: item.reason.trim().to_string(),
+            });
+        }
+    }
+
+    let mut cleaned_relevance = Vec::with_capacity(proposal.relevance_feedback.len());
+    let mut seen_relevance = HashSet::with_capacity(proposal.relevance_feedback.len());
+    for item in &proposal.relevance_feedback {
+        validate_nonempty_text("skillGroups.relevance.skill", &item.skill, 100)?;
+        validate_nonempty_text(
+            "skillGroups.relevance.reason",
+            &item.reason,
+            MAX_SHORT_TEXT_BYTES,
+        )?;
+        let skill_trimmed = item.skill.trim();
+        let lower = skill_trimmed.to_lowercase();
+        if !allowed_lower.contains(&lower) {
+            return Err(format!(
+                "AI returned relevance feedback for a skill not present in your skills list: {skill_trimmed}"
+            ));
+        }
+        if seen_relevance.insert(lower) {
+            cleaned_relevance.push(SkillRelevanceFeedback {
+                skill: skill_trimmed.to_string(),
+                relevance: item.relevance,
+                reason: item.reason.trim().to_string(),
+            });
+        }
+    }
+
+    Ok(SkillGroupsProposal {
+        groups: cleaned_groups,
+        formatting_suggestions: cleaned_formatting,
+        relevance_feedback: cleaned_relevance,
+        notes: proposal
+            .notes
+            .iter()
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .collect(),
+    })
 }
 
 pub(crate) fn ensure_consent(consent: bool) -> CommandResult<()> {

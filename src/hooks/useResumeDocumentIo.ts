@@ -112,7 +112,11 @@ export function useResumeDocumentIo({
       const blob = new Blob([JSON.stringify(workspace, null, 2)], {
         type: "application/json",
       });
-      const saved = await exportDocument(blob, "hireloom-backup.json", "json");
+      const saved = await exportDocument(
+        blob,
+        "resumesmith-backup.json",
+        "json",
+      );
       if (saved)
         setNotice({
           kind: "success",
@@ -129,7 +133,7 @@ export function useResumeDocumentIo({
     if (!file || !workspace) return;
     try {
       if (file.size > MAX_WORKSPACE_BYTES)
-        throw new Error("Choose a Hireloom JSON backup under 2 MB.");
+        throw new Error("Choose a ResumeSmith JSON backup under 2 MB.");
       const imported = parseWorkspace(await file.text());
       const copies = imported.resumes.map((item) => ({
         ...item,

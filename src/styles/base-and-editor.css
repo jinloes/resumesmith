@@ -181,21 +181,26 @@ button {
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  min-width: 0;
   text-decoration: none;
   color: #183e34;
-  padding: 0 8px;
+  padding: 0;
 }
 .brand img {
-  height: 33px;
-  width: 33px;
-  border-radius: 9px;
+  height: 28px;
+  width: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
 }
 .brand > span {
   font-family: var(--serif);
-  font-size: 29px;
+  font-size: 18.5px;
   font-weight: 700;
-  letter-spacing: -1.6px;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .brand-period {
   color: #86a06e;
@@ -754,12 +759,17 @@ button {
   width: 100%;
   min-width: 0;
   border: 1px solid #e0e6da;
-  border-radius: 5px;
+  border-radius: 6px;
   background: #fff;
-  padding: 10px 11px;
-  font-size: 11px;
+  padding: 9px 11px;
+  font-size: 12.5px;
   color: #45513f;
-  line-height: 1.65;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+.field input {
+  height: 38px;
+  padding: 0 11px;
 }
 .field textarea {
   resize: vertical;
