@@ -49,6 +49,27 @@ vi.mock("./platform", async (importOriginal) => {
     structureImportedResume: vi.fn(),
     loginToCopilot: vi.fn(),
     cancelAiRequest: vi.fn().mockResolvedValue(undefined),
+    searchPublicJobs: vi.fn(),
+    analyzeJobMatches: vi.fn(),
+    inferJobSearchProfile: vi.fn(),
+    jobAggregatorStatus: vi.fn().mockResolvedValue([
+      {
+        provider: "adzuna",
+        configured: false,
+        hasStoredKey: false,
+        hasEnvKey: false,
+      },
+      {
+        provider: "jsearch",
+        configured: false,
+        hasStoredKey: false,
+        hasEnvKey: false,
+      },
+    ]),
+    setJobAggregatorCredentials: vi.fn().mockResolvedValue(undefined),
+    clearJobAggregatorCredentials: vi.fn().mockResolvedValue(undefined),
+    openExternalUrl: vi.fn().mockResolvedValue(undefined),
+    exportDocument: vi.fn().mockResolvedValue(true),
   };
 });
 
@@ -1591,5 +1612,207 @@ describe("resume studio", () => {
       within(preview).queryByText("Product & Strategy:"),
     ).not.toBeInTheDocument();
     expect(within(preview).getByText(/Design tokens/)).toBeVisible();
+  });
+
+  it("searches public ATS boards, scores matches locally, runs consented AI deep fit, exports Markdown, and hands off to Tailor & Coach", async () => {
+    vi.mocked(platform.searchPublicJobs).mockResolvedValue({
+      postings: [
+        {
+          id: "greenhouse:figma:101",
+          source: "greenhouse",
+          sourceLabel: "Greenhouse · Figma",
+          title: "Senior Product Designer, Design Systems",
+          company: "Figma",
+          location: "Remote - US",
+          remote: true,
+          url: "https://boards.greenhouse.io/figma/jobs/101",
+          publishedAt: "2026-04-12",
+          description:
+            "Lead product design, design systems, Figma prototyping, user research, and WCAG accessibility.",
+          tags: ["Design"],
+        },
+        {
+          id: "lever:salesco:202",
+          source: "lever",
+          sourceLabel: "Lever · SalesCo",
+          title: "Enterprise Account Executive",
+          company: "SalesCo",
+          location: "New York, NY",
+          remote: false,
+          url: "https://jobs.lever.co/salesco/202",
+          publishedAt: "2026-04-11",
+          description: "Enterprise sales using Salesforce and HubSpot.",
+          tags: ["Sales"],
+        },
+      ],
+      sources: [
+        {
+          source: "greenhouse",
+          label: "Greenhouse · Figma",
+          fetchedCount: 12,
+          matchedCount: 1,
+          error: null,
+        },
+        {
+          source: "lever",
+          label: "Lever · SalesCo",
+          fetchedCount: 5,
+          matchedCount: 1,
+          error: null,
+        },
+      ],
+      truncated: false,
+    });
+
+    vi.mocked(platform.analyzeJobMatches).mockResolvedValue({
+      items: [
+        {
+          jobId: "greenhouse:figma:101",
+          verdict: "strong",
+          fitSummary: "Direct overlap across design systems and accessibility.",
+          strengths: ["Design systems leadership", "WCAG accessibility craft"],
+          gaps: [],
+          tailoringAngle:
+            "Lead with your Morrow Studio component library impact.",
+        },
+        {
+          jobId: "lever:salesco:202",
+          verdict: "stretch",
+          fitSummary: "Unrelated enterprise sales track.",
+          strengths: ["Cross-functional communication"],
+          gaps: ["No Salesforce quota history"],
+          tailoringAngle: "Focus on product design roles instead.",
+        },
+      ],
+    });
+    vi.mocked(platform.inferJobSearchProfile).mockResolvedValue({
+      targetLevel: "senior",
+      levelLabel: "Senior Product Designer (L5 equivalent)",
+      levelRationale: "Led end-to-end redesigns and Figma design systems.",
+      suggestedQueries: ["Senior Product Designer", "Staff Product Designer"],
+      coreSkills: ["Figma", "Design systems", "Accessibility"],
+      companyLevels: [
+        {
+          company: "Stripe",
+          level: "L3 (Senior)",
+          titleEquivalent: "Senior Product Designer",
+          rationale: "Stripe L3 aligns with Senior IC ownership.",
+        },
+      ],
+    });
+
+    render(<App />);
+    await screen.findByLabelText("Live resume preview");
+
+    fireEvent.click(screen.getByRole("button", { name: /Job matches/i }));
+    expect(await screen.findByLabelText("Job matches workbench")).toBeVisible();
+
+    // Open Level & Ladders drawer and run consented AI level & query deduction
+    fireEvent.click(screen.getByRole("button", { name: /^Level:/i }));
+    const deduceButton = screen.getByRole("button", {
+      name: /Deduce level & queries with AI/i,
+    });
+    expect(deduceButton).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /deduce my target level, company ladder equivalents/i,
+      }),
+    );
+    expect(deduceButton).toBeEnabled();
+    fireEvent.click(deduceButton);
+    await screen.findByText("Senior Product Designer (L5 equivalent)");
+    expect(screen.getByText("L3 (Senior)")).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Apply level & queries to search/i }),
+    );
+    expect(screen.getByLabelText(/Role or skill query/i)).toHaveValue(
+      "Senior Product Designer, Staff Product Designer",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Search public jobs" }));
+    const reader = await screen.findByLabelText(
+      /Job details: Senior Product Designer, Design Systems at Figma/i,
+    );
+    expect(platform.searchPublicJobs).toHaveBeenCalledTimes(1);
+
+    // Unrelated Sales track is hidden by default for a Product Designer resume
+    expect(
+      screen.queryByText("Enterprise Account Executive"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Hide unrelated tracks & mismatched levels \(1\)/),
+    ).toBeVisible();
+
+    // Unchecking the filter reveals it ranked below the design role in the master list
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Hide unrelated tracks & mismatched levels \(1\)/,
+      }),
+    );
+    const rows = screen.getAllByRole("article");
+    expect(rows[0]).toHaveTextContent(
+      "Senior Product Designer, Design Systems",
+    );
+    expect(rows[1]).toHaveTextContent("Enterprise Account Executive");
+
+    // Consented AI deep-fit analysis inside the detail reader
+    const aiButton = within(reader).getByRole("button", {
+      name: /Analyze top 2 with AI/i,
+    });
+    expect(aiButton).toBeDisabled();
+    fireEvent.click(
+      within(reader).getByRole("checkbox", {
+        name: /top 2 job descriptions/i,
+      }),
+    );
+    expect(aiButton).toBeEnabled();
+    fireEvent.click(aiButton);
+    await screen.findByText(
+      "Direct overlap across design systems and accessibility.",
+    );
+    expect(platform.analyzeJobMatches).toHaveBeenCalledWith(
+      expect.objectContaining({ id: workspace.activeResumeId }),
+      expect.arrayContaining([
+        expect.objectContaining({ jobId: "greenhouse:figma:101" }),
+      ]),
+      true,
+    );
+
+    // Save to shortlist & verify Saved tab count updates
+    fireEvent.click(within(reader).getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("button", { name: "Saved (1)" })).toBeVisible();
+
+    // Export Markdown report
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export Markdown report" }),
+    );
+    await waitFor(() =>
+      expect(platform.exportDocument).toHaveBeenCalledWith(
+        expect.any(Blob),
+        expect.stringMatching(/-job-matches\.md$/),
+        "md",
+      ),
+    );
+
+    // Open listing invokes desktop external opener
+    fireEvent.click(within(reader).getByRole("link", { name: "Open listing" }));
+    expect(platform.openExternalUrl).toHaveBeenCalledWith(
+      "https://boards.greenhouse.io/figma/jobs/101",
+    );
+
+    // Hand off top job to Tailor & Coach
+    fireEvent.click(
+      within(reader).getByRole("button", {
+        name: "Tailor resume for this job",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("tab", { name: "Tailor & Coach" }),
+      ).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(
+      (screen.getByLabelText("Job description") as HTMLTextAreaElement).value,
+    ).toContain("Senior Product Designer, Design Systems — Figma");
   });
 });

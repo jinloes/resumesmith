@@ -105,20 +105,43 @@ or another resume variant). The bottom bar surfaces essentials and expandable
 **Quality checks**, and users export single-column **PDF** or **Word (`.docx`)**
 files plus Workspace v2 JSON backups.
 
+### 5. All-company Job Matches and Markdown reports
+
+Users can open **Job matches** directly from the sidebar to search across all
+companies using **Adzuna** (free developer key in OS Keychain), **JSearch**
+(Google Jobs / LinkedIn / Indeed / Glassdoor via RapidAPI key in OS Keychain),
+no-key public job feeds (**Himalayas**, **Remotive**, **Arbeitnow**), and
+optional direct company ATS/career portals (**Greenhouse**, **Lever**,
+**Ashby**, **Workday**, **Apple**, **Amazon**, **Netflix**, and **Atlassian**)
+without scraping or browser-session automation—plus paste manual job
+descriptions side by side.
+Every listing is scored locally on-device against any resume in the workspace
+using ResumeSmith's keyword extraction, title alignment, experience-backed
+evidence, and level-fit evaluation (zero resume data leaves the machine during
+search). Built-in local Levels.fyi-style benchmark ladders—plus optional
+consented **AI level & query deduction**—estimate your target level, show
+company-specific level equivalents (e.g., Stripe L4, Google L6, Cloudflare
+IC4–IC5), and generate calibrated role queries automatically. Users can filter
+matches by tier or text, run optional per-request consented **AI deep-fit
+analysis** on the top visible roles (redacted resume + selected JDs), export or
+copy a ranked **Markdown (`.md`) match report**, and send any job straight into
+**Tailor & Coach** with one click.
+
 ## Shipped capability map
 
-| Capability area         | User-visible behavior                                                                                                                      | Environment                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
-| Workspace & backups     | Up to 50 resumes, rename/duplicate/delete, atomic autosave, recovery backup, v2 JSON export, v1/v2 import                                  | Desktop & browser                        |
-| Resume import           | Local `.pdf` and `.docx` text extraction (≤ 5 MB) into a review dialog (+ optional consented desktop AI cleanup)                           | Desktop & browser                        |
-| Resume sections         | Basics, Summary, Experience, Projects, Education, Certifications, master Skills list + AI-generated/editable Skill Groups, Custom sections | Desktop & browser (AI grouping: Desktop) |
-| Master Career Library   | Canonical item library, linked-entry drift detection, push/pull sync, cherry-picked variant builder, and variant diffing                   | Desktop & browser                        |
-| Layout & pagination     | Editorial/Modern templates, 3 accents, A4 & US Letter, Compact/Standard/Spacious density, section reordering                               | Desktop & browser                        |
-| Studio ergonomics       | Full-height split-pane shell, collapsible sidebar (`Ctrl/Cmd+\`), persisted theme/zoom/divider prefs, multi-step undo                      | Desktop & browser                        |
-| Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, ATS-clean single-column PDF/DOCX exports, and LinkedIn highlight copy    | Desktop & browser                        |
-| Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach APR, Skip, and Restore triage                                          | Desktop & browser                        |
-| Quality diagnostics     | Essentials bar + expandable deterministic checks (Completeness, Impact & Verbs, Formatting, Role Alignment)                                | Desktop & browser                        |
-| Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable APR & role tailoring                    | Desktop only                             |
+| Capability area         | User-visible behavior                                                                                                                             | Environment                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Workspace & backups     | Up to 50 resumes, rename/duplicate/delete, atomic autosave, recovery backup, v2 JSON export, v1/v2 import                                         | Desktop & browser                        |
+| Resume import           | Local `.pdf` and `.docx` text extraction (≤ 5 MB) into a review dialog (+ optional consented desktop AI cleanup)                                  | Desktop & browser                        |
+| Resume sections         | Basics, Summary, Experience, Projects, Education, Certifications, master Skills list + AI-generated/editable Skill Groups, Custom sections        | Desktop & browser (AI grouping: Desktop) |
+| Master Career Library   | Canonical item library, linked-entry drift detection, push/pull sync, cherry-picked variant builder, and variant diffing                          | Desktop & browser                        |
+| Layout & pagination     | Editorial/Modern templates, 3 accents, A4 & US Letter, Compact/Standard/Spacious density, section reordering                                      | Desktop & browser                        |
+| Studio ergonomics       | Full-height split-pane shell, collapsible sidebar (`Ctrl/Cmd+\`), persisted theme/zoom/divider prefs, multi-step undo                             | Desktop & browser                        |
+| Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, ATS-clean single-column PDF/DOCX exports, and LinkedIn highlight copy           | Desktop & browser                        |
+| Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach APR, Skip, and Restore triage                                                 | Desktop & browser                        |
+| Quality diagnostics     | Essentials bar + expandable deterministic checks (Completeness, Impact & Verbs, Formatting, Role Alignment)                                       | Desktop & browser                        |
+| Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable APR & role tailoring                           | Desktop only                             |
+| Job matches & reports   | Public ATS watchlists (Greenhouse/Lever/Ashby) + Himalayas/Remotive/Arbeitnow feeds, manual JD batch scoring, Markdown report export, AI deep fit | Desktop (manual JDs & report: browser)   |
 
 ## Explicit non-goals and current boundaries
 
@@ -129,9 +152,10 @@ files plus Workspace v2 JSON backups.
 - **No multi-column or decorative graphic layouts:** Multi-column tables,
   skill-percentage bars, and floating text boxes hurt ATS parsing and reading
   order; keep exports clean single-column documents.
-- **No adjacent job-platform bloat:** Job boards, auto-apply bots, browser
-  extensions, and AI video interviews dilute focus from crafting truthful,
-  high-craft resumes.
+- **No scraping bots, auto-apply, or browser-session automation:** Job matching
+  uses only read-only allowlisted public ATS/feed APIs and user-pasted JDs. Do
+  not add logged-in browser scraping, auto-apply bots, browser extensions, or
+  AI video interviews.
 - **Current known limitations:** Local PDF import extracts selectable text only
   (scanned image PDFs have no OCR); bundled Noto Sans/Serif fonts cover Latin,
   Greek, and Cyrillic (not full CJK, emoji, or RTL layout); cover-letter

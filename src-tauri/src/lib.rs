@@ -1,6 +1,8 @@
 mod apr_responses;
 mod contract;
 mod copilot;
+mod job_credentials;
+mod job_sources;
 mod prompts;
 mod provider_http;
 mod providers;
@@ -13,6 +15,8 @@ pub use contract::*;
 
 use apr_responses::*;
 use copilot::*;
+use job_credentials::*;
+use job_sources::*;
 use prompts::*;
 #[cfg(test)]
 use providers::{
@@ -126,6 +130,7 @@ async fn export_document(
             ExportKind::Pdf => ("PDF document", &["pdf"][..]),
             ExportKind::Docx => ("Word document", &["docx"][..]),
             ExportKind::Json => ("JSON document", &["json"][..]),
+            ExportKind::Markdown => ("Markdown report", &["md"][..]),
         };
         dialog_app
             .dialog()
@@ -435,6 +440,114 @@ async fn refine_accomplishment(
     .map_err(|error| format!("Accomplishment refinement worker failed: {error}"))?
 }
 
+#[tauri::command]
+fn open_external_url(url: String) -> CommandResult<()> {
+    let valid_url = validate_external_http_url(&url)?;
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&valid_url);
+        c
+    };
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", &valid_url]);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&valid_url);
+        c
+    };
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Unable to open link in your browser: {error}"))
+}
+
+#[tauri::command]
+async fn job_aggregator_status() -> CommandResult<Vec<JobAggregatorCredentialStatus>> {
+    tauri::async_runtime::spawn_blocking(job_aggregator_statuses_from_keyring)
+        .await
+        .map_err(|error| format!("Job aggregator status worker failed: {error}"))
+}
+
+#[tauri::command]
+async fn set_job_aggregator_credentials(
+    provider: JobAggregatorKind,
+    api_key: String,
+    app_id: Option<String>,
+) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        set_job_aggregator_credentials_in_keyring(provider, &api_key, app_id.as_deref())
+    })
+    .await
+    .map_err(|error| format!("Job credential worker failed: {error}"))?
+}
+
+#[tauri::command]
+async fn clear_job_aggregator_credentials(provider: JobAggregatorKind) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        clear_job_aggregator_credentials_in_keyring(provider)
+    })
+    .await
+    .map_err(|error| format!("Job credential worker failed: {error}"))?
+}
+
+#[tauri::command]
+async fn search_public_jobs(request: JobSearchRequest) -> CommandResult<JobSearchResponse> {
+    validate_job_search_request(&request)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let credentials = resolve_job_aggregator_credentials();
+        search_public_jobs_with_endpoints(&request, &JobSourceEndpoints::default(), &credentials)
+    })
+    .await
+    .map_err(|error| format!("Public job search worker failed: {error}"))?
+}
+
+#[tauri::command]
+async fn analyze_job_matches(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    resume: Resume,
+    candidates: Vec<JobMatchAiCandidate>,
+    consent: bool,
+) -> CommandResult<JobMatchAiReport> {
+    ensure_consent(consent)?;
+    validate_resume(&resume)?;
+    validate_job_match_candidates(&candidates)?;
+    let generation_lock = state.generation_lock.clone();
+    let _guard = generation_lock.lock().await;
+    let (cancel, _cancel_guard) = begin_cancellable_ai_run(&state.active_cancel)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        analyze_job_matches_with_provider(&app, &resume, &candidates, &cancel)
+    })
+    .await
+    .map_err(|error| format!("Job match AI worker failed: {error}"))?
+}
+
+#[tauri::command]
+async fn infer_job_search_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    resume: Resume,
+    target_companies: Vec<String>,
+    consent: bool,
+) -> CommandResult<JobSearchProfile> {
+    ensure_consent(consent)?;
+    validate_resume(&resume)?;
+    let companies = validate_profile_companies(&target_companies)?;
+    let generation_lock = state.generation_lock.clone();
+    let _guard = generation_lock.lock().await;
+    let (cancel, _cancel_guard) = begin_cancellable_ai_run(&state.active_cancel)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        infer_job_search_profile_with_provider(&app, &resume, &companies, &cancel)
+    })
+    .await
+    .map_err(|error| format!("Job profile AI worker failed: {error}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -458,7 +571,14 @@ pub fn run() {
             tailor_experience_role,
             structure_imported_resume,
             analyze_accomplishment,
-            refine_accomplishment
+            refine_accomplishment,
+            open_external_url,
+            job_aggregator_status,
+            set_job_aggregator_credentials,
+            clear_job_aggregator_credentials,
+            search_public_jobs,
+            analyze_job_matches,
+            infer_job_search_profile
         ])
         .build(tauri::generate_context!())
         .expect("error while building ResumeSmith");
@@ -478,6 +598,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests_ai;
+#[cfg(test)]
+mod tests_jobs;
 #[cfg(test)]
 mod tests_providers;
 #[cfg(test)]

@@ -1,6 +1,7 @@
 import {
   ArrowUpRight,
   BookMarked,
+  BriefcaseBusiness,
   CheckCircle2,
   ChevronRight,
   FileText,
@@ -22,7 +23,8 @@ import { desktop } from "../../platform";
 import type { StudioNotice } from "../../hooks/useStudioAiWorkflows";
 import type { StudioTheme } from "../../uiPreferences";
 
-export type WorkspaceView = "studio" | "resumes" | "careerLibrary";
+export type WorkspaceView =
+  "studio" | "resumes" | "careerLibrary" | "jobMatches";
 export type { StudioTheme };
 
 export function LoadingScreen({
@@ -167,6 +169,14 @@ export function StudioSidebar({
           <span className="sidebar-text">Career library</span>{" "}
           <span className="count sidebar-text">{careerLibraryCount}</span>
         </button>
+        <button
+          className={`nav-item ${view === "jobMatches" ? "active" : ""}`}
+          title="Job matches"
+          onClick={() => onSetView("jobMatches")}
+        >
+          <BriefcaseBusiness size={18} />{" "}
+          <span className="sidebar-text">Job matches</span>
+        </button>
       </nav>
       {!collapsed && (
         <div className="sidebar-resumes">
@@ -253,7 +263,9 @@ export function StudioTopbar({
             ? "My resumes"
             : view === "careerLibrary"
               ? "Career library"
-              : "Resume studio"}
+              : view === "jobMatches"
+                ? "Job matches"
+                : "Resume studio"}
         </strong>
       </div>
       <div className="topbar-right">

@@ -35,11 +35,12 @@ command surface and validates data again at the native boundary.
 ### Domain and contract
 
 `src/model/` (re-exported through `src/model.ts` across `schemas.ts`, `ai.ts`,
-`library.ts`, and `analysis.ts`) is the frontend source of truth for workspace,
-resume, Career Library, and AI proposal shapes. Strict Zod schemas reject
-unknown fields and enforce size, count, ID, section-order, and selection
-invariants. Supporting pure domain modules handle dynamic keyword extraction
-(`src/keywords.ts`), deterministic quality checks (`src/audit.ts`), and
+`library.ts`, `analysis.ts`, and `jobs.ts`) is the frontend source of truth for
+workspace, resume, Career Library, job-match, and AI proposal shapes. Strict Zod
+schemas reject unknown fields and enforce size, count, ID, section-order, slug,
+and selection invariants. Supporting pure domain modules handle dynamic keyword
+extraction (`src/keywords.ts`), deterministic job scoring & Markdown reports
+(`src/jobMatcher.ts`), deterministic quality checks (`src/audit.ts`), and
 word-level diffs (`src/diff.ts`).
 
 Matching Serde types in `src-tauri/src/contract.rs` and validators in
@@ -77,6 +78,13 @@ Focused components remain controlled by `App`:
   APR coaching selections, and Career Library item sync actions.
 - `CareerLibraryView` (and `CareerLibrarySectionCards`) manages canonical career
   items and builds tailored variants.
+- `JobMatchesView` (with `JobMatchRow`, `JobMatchDetailPane`,
+  `JobMatchesDrawers`, `JobLevelProfilePanel`, and `JobAggregatorKeysCard`)
+  renders a full-height `100dvh` master-detail job triage workbench: compact
+  search bar, progressive-disclosure setup drawers, paginated master list
+  (25/page with keyboard nav and Save/Dismiss triage), editorial reader pane,
+  Markdown report export, optional consented AI level deduction & deep fit, and
+  one-click handoff to `Tailor & Coach`.
 - `StylePanel` emits template, accent, page-size (`a4` / `letter`), density
   (`compact` / `standard` / `spacious`), and `sectionOrder` changes.
 - `CopilotPanel` (`Tailor & Coach`, with `src/components/copilot/*`) organizes
@@ -117,7 +125,8 @@ The browser preview uses `resumesmith.workspace.v1` in `localStorage` for resume
 data (falling back to `hireloom.workspace.v1` on first read); non-sensitive
 studio layout preferences (`theme`, `editorWidthPct`, `previewZoom`,
 `sidebarCollapsed`, `aiPromoDismissed`) use `resumesmith.ui-prefs.v1` (falling
-back to `hireloom.ui-prefs.v1`).
+back to `hireloom.ui-prefs.v1`); non-sensitive job-search watchlist and filter
+preferences use `resumesmith.job-finder.v1`.
 `useWorkspace` caches baseline serialized snapshots by object identity so UI
 renders never re-serialize the workspace on every keystroke.
 
@@ -126,26 +135,33 @@ renders never re-serialize the workspace on every keystroke.
 `src/platform.ts` is the only frontend module that chooses between Tauri and
 browser behavior. Its desktop methods invoke:
 
-| Command                     | Direction     | Result                                                                             |
-| --------------------------- | ------------- | ---------------------------------------------------------------------------------- |
-| `load_workspace`            | Rust to React | Validated workspace or no saved file                                               |
-| `save_workspace`            | React to Rust | Atomically persisted workspace                                                     |
-| `export_document`           | React to Rust | User-selected PDF/DOCX/JSON save result                                            |
-| `copilot_status`            | React to Rust | Local CLI availability and version detail                                          |
-| `ai_provider_status`        | React to Rust | Active AI settings, CLI status, and keyring readiness                              |
-| `save_ai_settings`          | React to Rust | Validated provider/model/verifier settings (`ai-settings.json`)                    |
-| `set_provider_api_key`      | React to Rust | API key stored in OS credential manager (`keyring`)                                |
-| `clear_provider_api_key`    | React to Rust | API key removed from OS credential manager                                         |
-| `list_provider_models`      | React to Rust | Validated available model IDs for the configured AI provider                       |
-| `copilot_login`             | React to Rust | App-specific Copilot web login completion                                          |
-| `cancel_ai_request`         | React to Rust | Immediate cancellation of in-flight CLI or HTTP AI work                            |
-| `generate_resume`           | React to Rust | Validated whole-resume proposal (+ optional grounding)                             |
-| `generate_summary_options`  | React to Rust | Validated 3-angle summary proposal                                                 |
-| `generate_skill_groups`     | React to Rust | Validated ATS/recruiter skill groups, formatting suggestions, and relevance review |
-| `tailor_experience_role`    | React to Rust | Validated single-role/project bullet proposal                                      |
-| `analyze_accomplishment`    | React to Rust | Validated, transient APR review for one bullet                                     |
-| `refine_accomplishment`     | React to Rust | Validated, transient answer- and feedback-bound rewrite                            |
-| `structure_imported_resume` | React to Rust | Consented, PII-redacted import section structure assist                            |
+| Command                            | Direction     | Result                                                                                                                                        |
+| ---------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `load_workspace`                   | Rust to React | Validated workspace or no saved file                                                                                                          |
+| `save_workspace`                   | React to Rust | Atomically persisted workspace                                                                                                                |
+| `export_document`                  | React to Rust | User-selected PDF/DOCX/JSON/Markdown save result                                                                                              |
+| `copilot_status`                   | React to Rust | Local CLI availability and version detail                                                                                                     |
+| `ai_provider_status`               | React to Rust | Active AI settings, CLI status, and keyring readiness                                                                                         |
+| `save_ai_settings`                 | React to Rust | Validated provider/model/verifier settings (`ai-settings.json`)                                                                               |
+| `set_provider_api_key`             | React to Rust | API key stored in OS credential manager (`keyring`)                                                                                           |
+| `clear_provider_api_key`           | React to Rust | API key removed from OS credential manager                                                                                                    |
+| `list_provider_models`             | React to Rust | Validated available model IDs for the configured AI provider                                                                                  |
+| `copilot_login`                    | React to Rust | App-specific Copilot web login completion                                                                                                     |
+| `cancel_ai_request`                | React to Rust | Immediate cancellation of in-flight CLI or HTTP AI work                                                                                       |
+| `generate_resume`                  | React to Rust | Validated whole-resume proposal (+ optional grounding)                                                                                        |
+| `generate_summary_options`         | React to Rust | Validated 3-angle summary proposal                                                                                                            |
+| `generate_skill_groups`            | React to Rust | Validated ATS/recruiter skill groups, formatting suggestions, and relevance review                                                            |
+| `tailor_experience_role`           | React to Rust | Validated single-role/project bullet proposal                                                                                                 |
+| `analyze_accomplishment`           | React to Rust | Validated, transient APR review for one bullet                                                                                                |
+| `refine_accomplishment`            | React to Rust | Validated, transient answer- and feedback-bound rewrite                                                                                       |
+| `structure_imported_resume`        | React to Rust | Consented, PII-redacted import section structure assist                                                                                       |
+| `open_external_url`                | React to Rust | Opens a strictly validated `http(s)://` URL in the OS default browser                                                                         |
+| `job_aggregator_status`            | React to Rust | OS Keychain / env readiness status for Adzuna and JSearch job-aggregator APIs                                                                 |
+| `set_job_aggregator_credentials`   | React to Rust | Stores Adzuna App ID/Key or JSearch RapidAPI Key in the OS credential manager (`keyring`)                                                     |
+| `clear_job_aggregator_credentials` | React to Rust | Removes Adzuna or JSearch credentials from the OS credential manager                                                                          |
+| `search_public_jobs`               | React to Rust | Read-only allowlisted Adzuna, JSearch, Himalayas, Remotive, Arbeitnow, Apple/Amazon/Netflix/Atlassian, Workday & Greenhouse/Lever/Ashby fetch |
+| `analyze_job_matches`              | React to Rust | Consented, PII-redacted AI deep-fit analysis for up to 5 selected job postings                                                                |
+| `infer_job_search_profile`         | React to Rust | Consented, PII-redacted AI level deduction, company ladder equivalents, & queries                                                             |
 
 Browser implementations provide local storage and browser downloads. AI methods
 reject browser calls.
@@ -363,6 +379,19 @@ answer one or more displayed APR questions
   -> explicit single-bullet apply + existing undo snapshot
 ```
 
+### Public ATS job search and match report
+
+```text
+search query + validated ATS slugs (no resume data sent)
+  -> platform.searchPublicJobs
+  -> Rust allowlisted HTTPS requests (Adzuna, JSearch, Himalayas, Remotive, Arbeitnow, Apple, Amazon, Netflix, Atlassian, Workday, Greenhouse, Lever, Ashby)
+  -> bounded response read, HTML stripping, URL sanitization, dedup & filtering
+  -> local deterministic scoring in src/jobMatcher.ts against chosen resume
+  -> ranked UI report + Markdown (.md) export via export_document
+  -> optional consented platform.analyzeJobMatches (redacted resume + top <=5 JDs)
+  -> optional one-click handoff into Studio Tailor & Coach
+```
+
 ## Trust boundaries and invariants
 
 - **Imported files are untrusted.** Enforce byte limits before parsing and
@@ -381,6 +410,12 @@ answer one or more displayed APR questions
   new in-memory workspace; corrupt blocks loading.
 - **Browser and desktop data are separate.** No implicit synchronization or
   migration occurs.
+- **Public job-board responses are untrusted.** Rust queries only strict
+  allowlisted HTTPS ATS/feed endpoints with validated company slugs (`1–80`
+  alphanumeric/`-`/`_`/`.` characters), enforces a 32 MB response cap (with a
+  Greenhouse metadata-only fallback) and 25 s timeout per source, strips
+  HTML/scripts to plain text, restricts listing URLs to `http(s)://`, and never
+  sends resume data during search.
 - **Capabilities stay minimal.** The main window currently needs core defaults,
   event listening, and explicit window destruction only.
 

@@ -70,6 +70,16 @@ desktop AI providers. It does not read your desktop workspace.
   **Ollama / OpenAI-compatible** endpoints, optional **2-model factual grounding
   verification**, instant request cancellation, explicit per-request consent,
   selective word-diff review, and APR accomplishment coaching.
+- A local-first **Job matches** view that searches across all companies via
+  **Adzuna**, **JSearch** (Google Jobs / LinkedIn / Indeed / Glassdoor, keys in
+  OS Keychain), no-key feeds (**Himalayas**, **Remotive**, **Arbeitnow**), and
+  optional direct company ATS/career portals (**Greenhouse**, **Lever**,
+  **Ashby**, **Workday**, **Apple**, **Amazon**, **Netflix**, and **Atlassian**)
+  on desktop—or scores pasted job descriptions in both desktop and browser preview—ranking roles locally against any resume with
+  transparent keyword/title/level-fit breakdowns, local Levels.fyi-style
+  company ladder equivalents, optional per-request consented **AI level & query
+  deduction** and **AI deep-fit analysis**, downloadable **Markdown (`.md`)
+  match reports**, and one-click handoff into **Tailor & Coach**.
 - Repository instructions for GitHub Copilot in `.github/copilot-instructions.md`.
 
 Start with your own details, **upload an existing PDF or DOCX resume**, or click
@@ -166,6 +176,23 @@ showing an error. Refinement is unavailable in the browser preview.
   encryption, protect backups, and avoid shared OS accounts.
 - Browser previews use the `resumesmith.workspace.v1` localStorage key. Clearing
   browser data deletes that browser's workspace; export a backup first.
+- **Job matches** sends only read-only HTTPS requests to allowlisted
+  job-search endpoints (`api.adzuna.com`, `jsearch.p.rapidapi.com`,
+  `himalayas.app`, `remotive.com`, `www.arbeitnow.com`, `jobs.apple.com`,
+  `www.amazon.jobs`, `explore.jobs.netflix.net`, `www.atlassian.com`,
+  `*.myworkdayjobs.com`, `boards-api.greenhouse.io`, `api.lever.co`,
+  `api.ashbyhq.com`)—zero resume data
+  leaves your device during search or deterministic scoring. Optional Adzuna and
+  JSearch API keys are stored only in your OS credential manager (`keyring`),
+  never in `workspace.json` or browser storage. You can also sync Adzuna,
+  JSearch, and optional AI provider keys from a `ResumeSmith` 1Password vault
+  into your OS keychain via `scripts/set-resumesmith-local-config.sh`
+  (macOS/Linux) or `scripts/Set-ResumeSmithLocalConfig.ps1` (Windows). Non-sensitive
+  watchlist slugs and search filters are saved locally in
+  `resumesmith.job-finder.v1`. Optional AI deep-fit analysis requires fresh
+  per-request consent and sends only redacted resume facts (omitting contact
+  fields and URLs) plus up to 5 selected job descriptions to your configured AI
+  provider.
 - Whole-resume AI requests send the summary, work history, projects (excluding
   project URLs), education, certifications (excluding credential URLs), skills,
   skill groups, professional headline, and job description to your configured AI provider.
@@ -255,6 +282,7 @@ Key code:
 | `src/model/` (`model.ts`) | Validated Workspace v2, migration, Career Library, and AI contracts  |
 | `src/audit.ts`            | Deterministic local resume quality checks                            |
 | `src/keywords.ts`         | Dynamic job-description keyword extraction and phrase matching       |
+| `src/jobMatcher.ts`       | Local job-to-resume match scoring, manual JDs, & Markdown reports    |
 | `src/diff.ts`             | Word-level diffing for selective AI proposal review                  |
 | `src/resumeImport.ts`     | Lazy-loaded local PDF and DOCX resume text extraction and parsing    |
 | `src/docxExport.ts`       | Lazy-loaded local single-column OpenXML (`.docx`) generation         |

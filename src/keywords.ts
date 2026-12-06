@@ -579,12 +579,104 @@ function resumeSearchableText(resume: Resume): string {
   ].join(" ");
 }
 
+function cleanDynamicToken(raw: string): string {
+  return raw.trim().replace(/^[([{'"`]+|[)\]}'"`.,;:!?]+$/g, "");
+}
+
+const DYNAMIC_NOISE_TOKENS = new Set([
+  "llc",
+  "inc",
+  "corp",
+  "ltd",
+  "gmbh",
+  "plc",
+  "gdp",
+  "eeo",
+  "ada",
+  "fmla",
+  "pto",
+  "hsa",
+  "fsa",
+  "espp",
+  "rsu",
+  "rsus",
+  "ic",
+  "fte",
+  "usa",
+  "us",
+  "uk",
+  "eu",
+  "emea",
+  "apac",
+  "latam",
+  "sf",
+  "nyc",
+  "la",
+  "dc",
+  "ca",
+  "ny",
+  "wa",
+  "tx",
+  "ma",
+  "il",
+  "co",
+  "or",
+  "ga",
+  "fl",
+  "va",
+  "nj",
+  "pa",
+  "nc",
+  "faq",
+  "tbd",
+  "n/a",
+  "nda",
+  "dei",
+  "deib",
+  "erg",
+  "ergs",
+  "wfh",
+  "rto",
+  "hr",
+  "pr",
+  "ceo",
+  "cto",
+  "cfo",
+  "coo",
+  "vp",
+  "svp",
+  "evp",
+]);
+
+const GENERIC_PHRASE_WORDS = new Set([
+  "particular",
+  "specific",
+  "different",
+  "language",
+  "languages",
+  "programming",
+  "relevant",
+  "least",
+  "more",
+  "following",
+  "either",
+  "any",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "other",
+]);
+
 function isUsefulDynamicToken(raw: string): boolean {
-  const cleaned = raw.trim().replace(/^[([{'"`]+|[)\]}'"`.,;:!?]+$/g, "");
+  const cleaned = cleanDynamicToken(raw);
   if (cleaned.length < 2 || cleaned.length > 40) return false;
   const lower = cleaned.toLowerCase();
-  if (STOPWORDS.has(lower)) return false;
+  if (STOPWORDS.has(lower) || DYNAMIC_NOISE_TOKENS.has(lower)) return false;
   if (/^\d+([.,-]\d+)*\+?$/.test(cleaned)) return false;
+  // Filter postal/office/level codes like CA94, NY10, L4, E5
+  if (/^[a-z]{1,2}\d{2,}$/i.test(cleaned)) return false;
   if (/^https?:\/\//i.test(cleaned) || cleaned.includes("@")) return false;
   return /[a-z]/i.test(cleaned);
 }
@@ -596,9 +688,9 @@ function extractDynamicCandidates(jobDescription: string): string[] {
   const techPattern =
     /(?:^|[\s([,/])([A-Z][a-z0-9]+[A-Z][A-Za-z0-9.+#/-]*|[A-Z]{2,8}(?:[0-9]+|\/[A-Z]{2,8})?|[A-Za-z][A-Za-z0-9]*(?:\.js|\.ts|\.py|\.io|\.net|\+\+|#))/g;
   for (const match of jobDescription.matchAll(techPattern)) {
-    const token = match[1]?.trim();
-    if (token && isUsefulDynamicToken(token)) {
-      found.push(token.toLowerCase());
+    const cleaned = cleanDynamicToken(match[1] ?? "");
+    if (cleaned && isUsefulDynamicToken(cleaned)) {
+      found.push(cleaned.toLowerCase());
     }
   }
 
@@ -610,11 +702,16 @@ function extractDynamicCandidates(jobDescription: string): string[] {
     const parts = clause
       .split(/,|\/|\band\b|\bor\b|\bsuch as\b|\bincluding\b/i)
       .map((item) =>
-        item
-          .trim()
-          .replace(/^(?:a|an|the|modern|strong|deep|solid)\s+/i, "")
-          .replace(/\s+\b(?:preferred|required|a plus|is a plus|etc)\b.*$/i, "")
-          .trim(),
+        cleanDynamicToken(
+          item
+            .trim()
+            .replace(/^(?:a|an|the|modern|strong|deep|solid)\s+/i, "")
+            .replace(
+              /\s+\b(?:preferred|required|a plus|is a plus|etc)\b.*$/i,
+              "",
+            )
+            .trim(),
+        ),
       );
     for (const part of parts) {
       const words = part.split(/\s+/).filter(Boolean);
@@ -623,7 +720,14 @@ function extractDynamicCandidates(jobDescription: string): string[] {
         words.length <= 3 &&
         isUsefulDynamicToken(part)
       ) {
-        if (words.every((word) => !STOPWORDS.has(word.toLowerCase()))) {
+        if (
+          words.every(
+            (word) =>
+              !STOPWORDS.has(word.toLowerCase()) &&
+              !DYNAMIC_NOISE_TOKENS.has(word.toLowerCase()) &&
+              !GENERIC_PHRASE_WORDS.has(word.toLowerCase()),
+          )
+        ) {
           found.push(part.toLowerCase());
         }
       }

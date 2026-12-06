@@ -6,6 +6,10 @@ import {
   DEFAULT_MODELS_BY_PROVIDER,
   defaultAiSettings,
   importedStructureProposalSchema,
+  jobAggregatorCredentialStatusSchema,
+  jobSearchProfileSchema,
+  jobSearchRequestSchema,
+  jobSearchResponseSchema,
   MAX_WORKSPACE_BYTES,
   parseWorkspace,
   summaryOptionsProposalSchema,
@@ -14,6 +18,7 @@ import {
   validateAprQuestionAnswers,
   validateAprRefinement,
   validateAprTarget,
+  validateJobMatchAiReport,
   validateProposal,
   validateRoleTailorProposal,
   validateSkillGroupsProposal,
@@ -25,6 +30,13 @@ import {
   type AprRefinement,
   type AprTarget,
   type ImportedStructureProposal,
+  type JobAggregatorCredentialStatus,
+  type JobAggregatorKind,
+  type JobMatchAiCandidate,
+  type JobMatchAiReport,
+  type JobSearchProfile,
+  type JobSearchRequest,
+  type JobSearchResponse,
   type ProviderKind,
   type Resume,
   type RoleTailorProposal,
@@ -96,7 +108,7 @@ export async function saveWorkspace(workspace: Workspace): Promise<void> {
 export async function exportDocument(
   blob: Blob,
   filename: string,
-  kind: "pdf" | "docx" | "json",
+  kind: "pdf" | "docx" | "json" | "md",
 ): Promise<boolean> {
   if (desktop) {
     const contents = Array.from(new Uint8Array(await blob.arrayBuffer()));
@@ -399,5 +411,124 @@ export async function refineAccomplishment(
     }),
     validTarget,
     validAnswers,
+  );
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) {
+    throw new Error("Only http:// and https:// links can be opened.");
+  }
+  if (desktop) {
+    await invoke("open_external_url", { url: trimmed });
+  } else {
+    window.open(trimmed, "_blank", "noopener,noreferrer");
+  }
+}
+
+export async function jobAggregatorStatus(): Promise<
+  JobAggregatorCredentialStatus[]
+> {
+  if (!desktop) {
+    return [
+      {
+        provider: "adzuna",
+        configured: false,
+        hasStoredKey: false,
+        hasEnvKey: false,
+      },
+      {
+        provider: "jsearch",
+        configured: false,
+        hasStoredKey: false,
+        hasEnvKey: false,
+      },
+    ];
+  }
+  const raw = await invoke<unknown>("job_aggregator_status");
+  return z.array(jobAggregatorCredentialStatusSchema).parse(raw);
+}
+
+export async function setJobAggregatorCredentials(
+  provider: JobAggregatorKind,
+  apiKey: string,
+  appId?: string,
+): Promise<void> {
+  if (!desktop) {
+    throw new Error("Open the desktop app to save job aggregator API keys.");
+  }
+  await invoke("set_job_aggregator_credentials", {
+    provider,
+    apiKey,
+    appId: appId?.trim() ? appId.trim() : null,
+  });
+}
+
+export async function clearJobAggregatorCredentials(
+  provider: JobAggregatorKind,
+): Promise<void> {
+  if (!desktop) {
+    throw new Error("Open the desktop app to manage job aggregator API keys.");
+  }
+  await invoke("clear_job_aggregator_credentials", { provider });
+}
+
+export async function searchPublicJobs(
+  request: JobSearchRequest,
+): Promise<JobSearchResponse> {
+  if (!desktop) {
+    throw new Error(
+      "Live public ATS and job-feed searches require the desktop app. You can still paste job descriptions below to score them locally.",
+    );
+  }
+  const valid = jobSearchRequestSchema.parse(request);
+  return jobSearchResponseSchema.parse(
+    await invoke<unknown>("search_public_jobs", { request: valid }),
+  );
+}
+
+export async function analyzeJobMatches(
+  resume: Resume,
+  candidates: JobMatchAiCandidate[],
+  consent: boolean,
+): Promise<JobMatchAiReport> {
+  if (!desktop) {
+    throw new Error("AI job-fit analysis requires the desktop app.");
+  }
+  if (!consent) {
+    throw new Error(
+      "Confirm that you want to send your redacted resume and selected job postings to your AI provider.",
+    );
+  }
+  const expectedIds = candidates.map((item) => item.jobId);
+  return validateJobMatchAiReport(
+    await invoke<unknown>("analyze_job_matches", {
+      resume,
+      candidates,
+      consent,
+    }),
+    expectedIds,
+  );
+}
+
+export async function inferJobSearchProfile(
+  resume: Resume,
+  targetCompanies: string[],
+  consent: boolean,
+): Promise<JobSearchProfile> {
+  if (!desktop) {
+    throw new Error("AI level deduction requires the desktop app.");
+  }
+  if (!consent) {
+    throw new Error(
+      "Confirm that you want to send your redacted resume to your AI provider to deduce your target level and search queries.",
+    );
+  }
+  return jobSearchProfileSchema.parse(
+    await invoke<unknown>("infer_job_search_profile", {
+      resume,
+      targetCompanies,
+      consent,
+    }),
   );
 }

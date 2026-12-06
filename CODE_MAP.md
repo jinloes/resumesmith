@@ -19,29 +19,32 @@ responsibilities change.
 
 ## Frontend domain, hooks, and document I/O
 
-| Location                            | Responsibility                                                                                                                   |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `src/model.ts`                      | Public domain barrel re-exporting all schemas, types, helpers, and builders from `src/model/*`                                   |
-| `src/model/schemas.ts`              | Zod Workspace v2 persistence schemas, v1→v2 upgrade, limits, resume/entry factories, and sample resume                           |
-| `src/model/ai.ts`                   | AI provider settings/status, whole-resume & single-role proposals, APR review/refinement schemas, and target validators          |
-| `src/model/library.ts`              | Master Career Library schemas, resume-to-library item synchronization, and tailored variant builder                              |
-| `src/model/analysis.ts`             | Keyword triage helpers, URL normalization, page-count estimation, exact PDF page counting, and filenames                         |
-| `src/keywords.ts`                   | Curated + dynamic job-description keyword extraction and phrase-boundary matching across all resume sections                     |
-| `src/audit.ts`                      | Deterministic local resume quality checks across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment           |
-| `src/diff.ts`                       | Bounded LCS word-level diffing for inline review of AI rewrites and variant comparison                                           |
-| `src/uiPreferences.ts`              | Validated `localStorage` persistence (`resumesmith.ui-prefs.v1`) for theme, split width, zoom, and sidebar preferences           |
-| `src/useWorkspace.ts`               | Initial load (with v1 upgrade), identity-cached dirty checks, serialized debounced autosave, and close protection                |
-| `src/hooks/useStudioAiWorkflows.ts` | Studio AI provider status/settings/keys, cancellable rewrite/APR workflows, and selective proposal application                   |
-| `src/hooks/useResumeDocumentIo.ts`  | Lazy-loaded PDF/DOCX/JSON backup export and JSON/PDF/DOCX import (+ cancellable AI cleanup) workflow hook                        |
-| `src/platform.ts`                   | Runtime adapter: validated Tauri IPC (including `cancel_ai_request`) on desktop and isolated `localStorage` in browser           |
-| `src/ResumeDocument.tsx`            | Lazy-loaded React PDF document, embedded fonts, external `http(s)` links, A4/US Letter & density pagination                      |
-| `src/docxExport.ts`                 | Lazy-loaded local single-column OpenXML (`.docx`) document, hyperlink relationship, & style builder                              |
-| `src/linkedinExport.ts`             | Pure LinkedIn-friendly plain-text highlight formatter with 2,000-char Experience/Project limit checks (`linkedinExport.test.ts`) |
-| `src/docx/zipArchive.ts`            | OpenXML run/hyperlink/paragraph XML serializers, `_rels/document.xml.rels`, XML sanitization, and local ZIP writer               |
-| `src/resumeImport.ts`               | Lazy-loaded PDF/DOCX resume import orchestrator and optional AI-assisted section mapping redactor/merger                         |
-| `src/import/extractText.ts`         | Local `.pdf` (`pdfjs-dist` `'self'` worker) and `.docx` (bounded ZIP/XML) line extraction                                        |
-| `src/import/parseSections.ts`       | Deterministic resume section heading detection, contact/URL extraction, and heuristic draft parser                               |
-| `src/vite-env.d.ts`                 | Vite client type declarations                                                                                                    |
+| Location                            | Responsibility                                                                                                                     |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `src/model.ts`                      | Public domain barrel re-exporting all schemas, types, helpers, and builders from `src/model/*`                                     |
+| `src/model/schemas.ts`              | Zod Workspace v2 persistence schemas, v1→v2 upgrade, limits, resume/entry factories, and sample resume                             |
+| `src/model/ai.ts`                   | AI provider settings/status, whole-resume & single-role proposals, APR review/refinement schemas, and target validators            |
+| `src/model/library.ts`              | Master Career Library schemas, resume-to-library item synchronization, and tailored variant builder                                |
+| `src/model/analysis.ts`             | Keyword triage helpers, URL normalization, page-count estimation, exact PDF page counting, and filenames                           |
+| `src/model/jobs.ts`                 | Public ATS/job-feed Zod contracts, slug validation, starter ATS presets, and `resumesmith.job-finder.v1` watchlist persistence     |
+| `src/jobMatcher.ts`                 | Deterministic local job-to-resume scorer (0–100 + tier + level fit), manual JD builder, Markdown match report, & JD handoff helper |
+| `src/jobLevels.ts`                  | Local Levels.fyi-style company level ladder table, resume level estimator, posting level detector, and level-fit evaluator         |
+| `src/keywords.ts`                   | Curated + dynamic job-description keyword extraction and phrase-boundary matching across all resume sections                       |
+| `src/audit.ts`                      | Deterministic local resume quality checks across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment             |
+| `src/diff.ts`                       | Bounded LCS word-level diffing for inline review of AI rewrites and variant comparison                                             |
+| `src/uiPreferences.ts`              | Validated `localStorage` persistence (`resumesmith.ui-prefs.v1`) for theme, split width, zoom, and sidebar preferences             |
+| `src/useWorkspace.ts`               | Initial load (with v1 upgrade), identity-cached dirty checks, serialized debounced autosave, and close protection                  |
+| `src/hooks/useStudioAiWorkflows.ts` | Studio AI provider status/settings/keys, cancellable rewrite/APR workflows, and selective proposal application                     |
+| `src/hooks/useResumeDocumentIo.ts`  | Lazy-loaded PDF/DOCX/JSON backup export and JSON/PDF/DOCX import (+ cancellable AI cleanup) workflow hook                          |
+| `src/platform.ts`                   | Runtime adapter: validated Tauri IPC (including `cancel_ai_request`) on desktop and isolated `localStorage` in browser             |
+| `src/ResumeDocument.tsx`            | Lazy-loaded React PDF document, embedded fonts, external `http(s)` links, A4/US Letter & density pagination                        |
+| `src/docxExport.ts`                 | Lazy-loaded local single-column OpenXML (`.docx`) document, hyperlink relationship, & style builder                                |
+| `src/linkedinExport.ts`             | Pure LinkedIn-friendly plain-text highlight formatter with 2,000-char Experience/Project limit checks (`linkedinExport.test.ts`)   |
+| `src/docx/zipArchive.ts`            | OpenXML run/hyperlink/paragraph XML serializers, `_rels/document.xml.rels`, XML sanitization, and local ZIP writer                 |
+| `src/resumeImport.ts`               | Lazy-loaded PDF/DOCX resume import orchestrator and optional AI-assisted section mapping redactor/merger                           |
+| `src/import/extractText.ts`         | Local `.pdf` (`pdfjs-dist` `'self'` worker) and `.docx` (bounded ZIP/XML) line extraction                                          |
+| `src/import/parseSections.ts`       | Deterministic resume section heading detection, contact/URL extraction, and heuristic draft parser                                 |
+| `src/vite-env.d.ts`                 | Vite client type declarations                                                                                                      |
 
 ## Frontend components and styles
 
@@ -55,6 +58,12 @@ responsibilities change.
 | `src/components/studio/ResumeLibraryView.tsx`         | "My resumes" document management grid (create, open, duplicate, delete, import, backup)                                                            |
 | `src/components/studio/StudioDialogs.tsx`             | Accessible modal dialogs for confirmed resume deletion, PDF/DOCX import review, and font license display                                           |
 | `src/components/CareerLibraryView.tsx`                | Master Career Library view and interactive tailored-resume variant builder                                                                         |
+| `src/components/JobMatchesView.tsx`                   | Full-height `100dvh` master-detail Job Matches workbench with sticky search bar, paginated triage list, drawers, and Markdown report export        |
+| `src/components/studio/JobMatchRow.tsx`               | Compact hairline-separated master-list job row with tabular match score, company/location metadata, level/track pills, and bookmark indicator      |
+| `src/components/studio/JobMatchDetailPane.tsx`        | Editorial right-hand job match reader with sticky actions (Tailor, Open listing, Save, Dismiss), skill split, AI deep fit, and formatted JD        |
+| `src/components/studio/JobMatchesDrawers.tsx`         | Progressive-disclosure drawers for Sources & API keys (feeds + company portals + scan status) and manual pasted job descriptions                   |
+| `src/components/studio/JobLevelProfilePanel.tsx`      | Target level selector, local Levels.fyi-style company ladder chips, and consented AI level/query deduction review panel                            |
+| `src/components/studio/JobAggregatorKeysCard.tsx`     | Collapsible OS Keychain credential panel for Adzuna and JSearch (RapidAPI) all-company job-aggregator APIs                                         |
 | `src/components/studio/CareerLibrarySectionCards.tsx` | Career Library canonical item cards for Experience, Projects, Education, Certifications, and Skill Groups                                          |
 | `src/components/Editor.tsx`                           | Top-level resume content editor (personal details, summary, section focus jumps, section composition)                                              |
 | `src/components/editor/FieldPrimitives.tsx`           | Shared accessible `Field`, `MonthYearPicker`, `BulletListEditor`, and `MoveButtons` controls                                                       |
@@ -77,6 +86,7 @@ responsibilities change.
 | `src/styles/library-and-v2.css`                       | Resume library, quality checks, word diffs, skill groups, Career Library, and import dialog styles                                                 |
 | `src/styles/theme-and-ai.css`                         | 100dvh studio viewport, WCAG 2.2 AA light/dark theme tokens, split-pane resizer, and AI provider UI                                                |
 | `src/styles/studio-modes.css`                         | Tailor & Coach sub-views, active AI cancel banner, PDF page proof stage, and variant diff comparison styles                                        |
+| `src/styles/job-matches.css`                          | Job Matches search controls, company ATS watchlist chips, ranked match cards, and AI deep-fit panel styles                                         |
 
 ## Native backend
 
@@ -89,6 +99,8 @@ responsibilities change.
 | `src-tauri/src/validation.rs`      | Strict workspace, resume, Career Library, AI proposal, APR target/question/answer, and export byte validators                                                          |
 | `src-tauri/src/storage.rs`         | App-data `workspace.json` & `ai-settings.json` paths (with legacy `app.hireloom.desktop` read fallback), v1→v2 load parsing, atomic writes, and owner-only permissions |
 | `src-tauri/src/copilot.rs`         | Isolated Copilot CLI paths, JSONC config enforcement, allowlisted env/args, ACP model discovery, cancellable process runner, and JSON event parser                     |
+| `src-tauri/src/job_sources.rs`     | Allowlisted Adzuna, JSearch, Himalayas, Remotive, Arbeitnow, Apple/Amazon/Netflix/Atlassian, Workday & Greenhouse/Lever/Ashby parallel HTTP fetcher & parsers          |
+| `src-tauri/src/job_credentials.rs` | OS Keychain (`keyring`) and environment-variable credential store for Adzuna and JSearch all-company job-aggregator APIs                                               |
 | `src-tauri/src/providers.rs`       | `ProviderKind`, `AiSettings`, OS keyring `CredentialStore`, API-key resolution, and model/endpoint URL validation                                                      |
 | `src-tauri/src/provider_http.rs`   | Shared cancellable HTTP completion and `/models` discovery client for OpenAI, Anthropic, Google Gemini, and Ollama endpoints                                           |
 | `src-tauri/src/prompts.rs`         | Redacted, delimited untrusted prompt builders for whole-resume, summary options, skill grouping, single-role, APR, grounding verifier, and import mapping              |
@@ -98,6 +110,7 @@ responsibilities change.
 | `src-tauri/src/tests_workspace.rs` | Native unit tests for v2 validation, v1 migration, Career Library invariants, atomic saves, and PDF/DOCX export headers                                                |
 | `src-tauri/src/tests_ai.rs`        | Native unit tests for Copilot CLI isolation, prompt PII/URL redaction, APR/refinement binding, timeouts, and error handling                                            |
 | `src-tauri/src/tests_providers.rs` | Native unit tests for multi-provider HTTP adapters, keyring storage, endpoint validation, grounding verifier, and import assist                                        |
+| `src-tauri/src/tests_jobs.rs`      | Native offline unit & mock-HTTP tests for ATS slug validation, 5 public job parsers, HTML stripping, URL sanitization, AI prompt PII redaction, & `.md` export checks  |
 
 Related native configuration:
 
@@ -124,6 +137,7 @@ Related native configuration:
 | Location                                          | Coverage                                                                                                                                                                                                                            |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/model.test.ts`                               | Workspace v2 validation, v1→v2 migration, Career Library sync/variants, selective AI proposals, APR analysis/refinement contract, dynamic keywords, quality audit, word diffs, DOCX round-trip, and filenames                       |
+| `src/jobMatcher.test.ts`                          | Deterministic local job scoring/ranking, ATS slug validation, manual JD sanitization, Markdown match report generation, UTF-8 byte-bounded handoff, AI report validation, and watchlist preference persistence                      |
 | `src/App.test.tsx`                                | Load/save failures, serialized saves, separate AI consent, selective proposal/APR/refinement review, inline APR launch, keyword triage, quality checks, Career Library variants, staleness, and AI errors                           |
 | `src/test/setup.ts`                               | Vitest DOM setup and cleanup                                                                                                                                                                                                        |
 | `src-tauri/src/tests_{workspace,ai,providers}.rs` | Native validation, migration, atomic writes, isolated Copilot CLI, HTTP provider adapters, grounding verification, prompt redaction, and process bounds                                                                             |
@@ -131,21 +145,23 @@ Related native configuration:
 
 ## Tooling and automation
 
-| Location                               | Responsibility                                                                                   |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `package.json` / `package-lock.json`   | JavaScript dependencies, full verification commands, and low-noise `check:fast` / `*:quiet` runs |
-| `vite.config.ts`                       | React/Vite build and fixed Tauri development server                                              |
-| `vitest.config.ts`                     | Frontend unit/component test configuration                                                       |
-| `playwright.config.ts`                 | Chromium/WebKit browser tests and local Vite server                                              |
-| `tsconfig.json` / `tsconfig.node.json` | Strict application and tooling TypeScript configuration                                          |
-| `.github/workflows/checks.yml`         | Frontend and cross-platform native CI                                                            |
-| `PRODUCT.md`                           | Product vision, personas, positioning, core journeys, capabilities, and non-goals                |
-| `.github/copilot-instructions.md`      | Concise repository invariant summary aligned with `AGENTS.md`                                    |
-| `.run/*.run.xml`                       | Shared IntelliJ IDEA/RustRover development and check configurations                              |
-| `.ignore`                              | Ripgrep/code-search exclusions for lockfiles, build outputs, binary fonts, and icons             |
-| `.prettierignore`                      | Formatter exclusions                                                                             |
-| `.gitignore` / `src-tauri/.gitignore`  | Generated and private-data exclusions                                                            |
-| `.vscode/extensions.json`              | Recommended editor extensions                                                                    |
+| Location                                  | Responsibility                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `package.json` / `package-lock.json`      | JavaScript dependencies, full verification commands, and low-noise `check:fast` / `*:quiet` runs |
+| `vite.config.ts`                          | React/Vite build and fixed Tauri development server                                              |
+| `vitest.config.ts`                        | Frontend unit/component test configuration                                                       |
+| `playwright.config.ts`                    | Chromium/WebKit browser tests and local Vite server                                              |
+| `tsconfig.json` / `tsconfig.node.json`    | Strict application and tooling TypeScript configuration                                          |
+| `.github/workflows/checks.yml`            | Frontend and cross-platform native CI                                                            |
+| `scripts/set-resumesmith-local-config.sh` | macOS/Linux 1Password (`ResumeSmith` vault) → OS Keychain/Secret Service credential sync & save  |
+| `scripts/Set-ResumeSmithLocalConfig.ps1`  | Windows 1Password (`ResumeSmith` vault) → Windows Credential Manager (`keyring` v3) sync script  |
+| `PRODUCT.md`                              | Product vision, personas, positioning, core journeys, capabilities, and non-goals                |
+| `.github/copilot-instructions.md`         | Concise repository invariant summary aligned with `AGENTS.md`                                    |
+| `.run/*.run.xml`                          | Shared IntelliJ IDEA/RustRover development and check configurations                              |
+| `.ignore`                                 | Ripgrep/code-search exclusions for lockfiles, build outputs, binary fonts, and icons             |
+| `.prettierignore`                         | Formatter exclusions                                                                             |
+| `.gitignore` / `src-tauri/.gitignore`     | Generated and private-data exclusions                                                            |
+| `.vscode/extensions.json`                 | Recommended editor extensions                                                                    |
 
 ## Common change paths
 

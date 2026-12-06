@@ -9,6 +9,7 @@ use crate::{
     },
     responses::*,
     storage::load_ai_settings_for_app,
+    validation::validate_resume,
 };
 use serde_json::json;
 use std::collections::HashSet;
@@ -340,4 +341,49 @@ pub(crate) fn refine_accomplishment_with_provider(
     };
     validate_apr_refinement(&refinement, target, answers)?;
     Ok(refinement)
+}
+
+pub(crate) fn analyze_job_matches_with_provider(
+    app: &AppHandle,
+    resume: &Resume,
+    candidates: &[JobMatchAiCandidate],
+    cancel: &AiCancelFlag,
+) -> CommandResult<JobMatchAiReport> {
+    validate_resume(resume)?;
+    validate_job_match_candidates(candidates)?;
+    let settings = load_ai_settings_for_app(app)?;
+    let prompt = build_job_match_ai_prompt(resume, candidates)?;
+    let output = run_ai_prompt(
+        app,
+        &settings,
+        settings.primary_provider,
+        &settings.primary_model,
+        &prompt,
+        ReasoningEffort::Low,
+        cancel,
+    )?;
+    let expected_ids: HashSet<&str> = candidates.iter().map(|item| item.job_id.as_str()).collect();
+    parse_job_match_ai_response(&output, &expected_ids)
+}
+
+pub(crate) fn infer_job_search_profile_with_provider(
+    app: &AppHandle,
+    resume: &Resume,
+    target_companies: &[String],
+    cancel: &AiCancelFlag,
+) -> CommandResult<JobSearchProfile> {
+    validate_resume(resume)?;
+    let companies = validate_profile_companies(target_companies)?;
+    let settings = load_ai_settings_for_app(app)?;
+    let prompt = build_job_profile_prompt(resume, &companies)?;
+    let output = run_ai_prompt(
+        app,
+        &settings,
+        settings.primary_provider,
+        &settings.primary_model,
+        &prompt,
+        ReasoningEffort::Low,
+        cancel,
+    )?;
+    parse_job_profile_response(&output)
 }

@@ -4,11 +4,13 @@ import {
   errorMessage,
   PROVIDER_LABELS,
   syncResumeToCareerLibrary,
+  type JobPosting,
   type Resume,
   type SectionKey,
 } from "./model";
 import { desktop } from "./platform";
 import { formatLinkedInResumeHighlights } from "./linkedinExport";
+import { formatJobPostingForTailoring } from "./jobMatcher";
 import {
   loadUiPreferences,
   saveUiPreferences,
@@ -22,6 +24,7 @@ import {
   type StudioNotice,
 } from "./hooks/useStudioAiWorkflows";
 import { CareerLibraryView } from "./components/CareerLibraryView";
+import { JobMatchesView } from "./components/JobMatchesView";
 import type { ChangeMeta, EditorFocusRequest } from "./components/Editor";
 import { ResumeLibraryView } from "./components/studio/ResumeLibraryView";
 import {
@@ -384,7 +387,7 @@ function App() {
 
   return (
     <div
-      className={`app-shell ${view === "studio" ? "app-shell--studio" : ""} ${sidebarCollapsed ? "app-shell--sidebar-collapsed" : ""}`}
+      className={`app-shell ${view === "studio" || view === "jobMatches" ? "app-shell--studio" : ""} ${sidebarCollapsed ? "app-shell--sidebar-collapsed" : ""}`}
     >
       <StudioSidebar
         workspace={workspace}
@@ -405,7 +408,7 @@ function App() {
         onDismissAiPromo={() => setAiPromoDismissed(true)}
       />
       <main className="main-content">
-        {view !== "studio" && (
+        {view !== "studio" && view !== "jobMatches" && (
           <StudioTopbar
             view={view}
             theme={theme}
@@ -430,8 +433,50 @@ function App() {
             onExportBackup={() => void io.exportBackup()}
           />
         )}
-        {view !== "studio" && <WorkspaceHeading view={view} />}
-        {view === "careerLibrary" ? (
+        {view !== "studio" && view !== "jobMatches" && (
+          <WorkspaceHeading view={view} />
+        )}
+        {view === "jobMatches" ? (
+          <JobMatchesView
+            resumes={workspace.resumes}
+            activeResume={resume}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onTailorForJob={(resumeId: string, posting: JobPosting) => {
+              const target =
+                workspace.resumes.find((item) => item.id === resumeId) ??
+                resume;
+              const combinedJd = formatJobPostingForTailoring(posting);
+              const updatedTarget: Resume = {
+                ...target,
+                jobDescription: combinedJd,
+                updatedAt: new Date().toISOString(),
+              };
+              if (target.id === resume.id) {
+                recordHistory(resume, "edit", true);
+              } else {
+                clearHistory();
+              }
+              update((current) => ({
+                ...current,
+                activeResumeId: target.id,
+                resumes: current.resumes.map((item) =>
+                  item.id === target.id ? updatedTarget : item,
+                ),
+              }));
+              ai.resetAiTransientForResumeSwitch(false);
+              setView("studio");
+              setTab("copilot");
+              setNotice({
+                kind: "success",
+                text: `Loaded “${posting.title}” (${posting.company}) into Tailor & Coach.`,
+                canUndo: target.id === resume.id,
+              });
+            }}
+            onNotice={setNotice}
+            onError={report}
+          />
+        ) : view === "careerLibrary" ? (
           <CareerLibraryView
             library={workspace.careerLibrary}
             activeResume={resume}

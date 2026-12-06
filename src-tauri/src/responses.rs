@@ -560,6 +560,185 @@ fn validate_skill_groups_proposal(
     })
 }
 
+pub(crate) fn parse_job_match_ai_response(
+    output: &[u8],
+    expected_job_ids: &HashSet<&str>,
+) -> CommandResult<JobMatchAiReport> {
+    if expected_job_ids.is_empty() {
+        return Err("No job postings were supplied for AI fit analysis".to_string());
+    }
+    let mut last_error = None;
+    for candidate in json_candidates(output)? {
+        match serde_json::from_str::<JobMatchAiReport>(&candidate) {
+            Ok(report) => match validate_job_match_ai_report(&report, expected_job_ids) {
+                Ok(cleaned) => return Ok(cleaned),
+                Err(error) => last_error = Some(error),
+            },
+            Err(error) => {
+                last_error = Some(format!(
+                    "AI response is not valid job match report JSON: {error}"
+                ))
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "AI response was empty".to_string()))
+}
+
+fn validate_job_match_ai_report(
+    report: &JobMatchAiReport,
+    expected_job_ids: &HashSet<&str>,
+) -> CommandResult<JobMatchAiReport> {
+    if report.items.len() != expected_job_ids.len() {
+        return Err(
+            "AI job match report must include every requested job exactly once".to_string(),
+        );
+    }
+    let mut seen = HashSet::with_capacity(report.items.len());
+    let mut cleaned_items = Vec::with_capacity(report.items.len());
+    for item in &report.items {
+        if !expected_job_ids.contains(item.job_id.as_str()) || !seen.insert(item.job_id.as_str()) {
+            return Err(format!(
+                "AI job match report returned unknown or duplicate jobId: {}",
+                item.job_id
+            ));
+        }
+        validate_nonempty_text("jobMatch.fitSummary", &item.fit_summary, MAX_BULLET_BYTES)?;
+        validate_nonempty_text(
+            "jobMatch.tailoringAngle",
+            &item.tailoring_angle,
+            MAX_BULLET_BYTES,
+        )?;
+        if item.strengths.len() > MAX_JOB_AI_LIST_ITEMS {
+            return Err(format!(
+                "Each job match item may contain at most {MAX_JOB_AI_LIST_ITEMS} strengths"
+            ));
+        }
+        if item.gaps.len() > MAX_JOB_AI_LIST_ITEMS {
+            return Err(format!(
+                "Each job match item may contain at most {MAX_JOB_AI_LIST_ITEMS} gaps"
+            ));
+        }
+        let mut strengths = Vec::with_capacity(item.strengths.len());
+        for entry in &item.strengths {
+            validate_text("jobMatch.strength", entry, MAX_SHORT_TEXT_BYTES)?;
+            let trimmed = entry.trim();
+            if !trimmed.is_empty() {
+                strengths.push(trimmed.to_string());
+            }
+        }
+        let mut gaps = Vec::with_capacity(item.gaps.len());
+        for entry in &item.gaps {
+            validate_text("jobMatch.gap", entry, MAX_SHORT_TEXT_BYTES)?;
+            let trimmed = entry.trim();
+            if !trimmed.is_empty() {
+                gaps.push(trimmed.to_string());
+            }
+        }
+        cleaned_items.push(JobMatchAiItem {
+            job_id: item.job_id.clone(),
+            verdict: item.verdict,
+            fit_summary: item.fit_summary.trim().to_string(),
+            strengths,
+            gaps,
+            tailoring_angle: item.tailoring_angle.trim().to_string(),
+        });
+    }
+    Ok(JobMatchAiReport {
+        items: cleaned_items,
+    })
+}
+
+pub(crate) fn parse_job_profile_response(output: &[u8]) -> CommandResult<JobSearchProfile> {
+    let mut last_error = None;
+    for candidate in json_candidates(output)? {
+        match serde_json::from_str::<JobSearchProfile>(&candidate) {
+            Ok(profile) => match validate_job_search_profile(&profile) {
+                Ok(cleaned) => return Ok(cleaned),
+                Err(error) => last_error = Some(error),
+            },
+            Err(error) => {
+                last_error = Some(format!(
+                    "AI response is not valid job search profile JSON: {error}"
+                ))
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "AI response was empty".to_string()))
+}
+
+fn validate_job_search_profile(profile: &JobSearchProfile) -> CommandResult<JobSearchProfile> {
+    validate_nonempty_text("levelLabel", &profile.level_label, MAX_SHORT_TEXT_BYTES)?;
+    validate_nonempty_text("levelRationale", &profile.level_rationale, MAX_BULLET_BYTES)?;
+    if profile.suggested_queries.is_empty()
+        || profile.suggested_queries.len() > MAX_JOB_PROFILE_QUERIES
+    {
+        return Err(format!(
+            "Job profile must contain between 1 and {MAX_JOB_PROFILE_QUERIES} suggested queries"
+        ));
+    }
+    if profile.core_skills.len() > MAX_JOB_PROFILE_SKILLS {
+        return Err(format!(
+            "Job profile may contain at most {MAX_JOB_PROFILE_SKILLS} core skills"
+        ));
+    }
+    if profile.company_levels.len() > MAX_JOB_PROFILE_COMPANIES {
+        return Err(format!(
+            "Job profile may contain at most {MAX_JOB_PROFILE_COMPANIES} company level mappings"
+        ));
+    }
+
+    let mut seen_queries = HashSet::new();
+    let mut suggested_queries = Vec::new();
+    for query in &profile.suggested_queries {
+        validate_nonempty_text("suggestedQuery", query, 120)?;
+        let trimmed = query.trim();
+        if seen_queries.insert(trimmed.to_ascii_lowercase()) {
+            suggested_queries.push(trimmed.to_string());
+        }
+    }
+
+    let mut seen_skills = HashSet::new();
+    let mut core_skills = Vec::new();
+    for skill in &profile.core_skills {
+        validate_text("coreSkill", skill, 100)?;
+        let trimmed = skill.trim();
+        if !trimmed.is_empty() && seen_skills.insert(trimmed.to_ascii_lowercase()) {
+            core_skills.push(trimmed.to_string());
+        }
+    }
+
+    let mut company_levels = Vec::with_capacity(profile.company_levels.len());
+    for mapping in &profile.company_levels {
+        validate_nonempty_text("companyLevel.company", &mapping.company, 120)?;
+        validate_nonempty_text("companyLevel.level", &mapping.level, 120)?;
+        validate_nonempty_text(
+            "companyLevel.titleEquivalent",
+            &mapping.title_equivalent,
+            200,
+        )?;
+        validate_nonempty_text(
+            "companyLevel.rationale",
+            &mapping.rationale,
+            MAX_SHORT_TEXT_BYTES,
+        )?;
+        company_levels.push(CompanyLevelMapping {
+            company: mapping.company.trim().to_string(),
+            level: mapping.level.trim().to_string(),
+            title_equivalent: mapping.title_equivalent.trim().to_string(),
+            rationale: mapping.rationale.trim().to_string(),
+        });
+    }
+
+    Ok(JobSearchProfile {
+        target_level: profile.target_level,
+        level_label: profile.level_label.trim().to_string(),
+        level_rationale: profile.level_rationale.trim().to_string(),
+        suggested_queries,
+        core_skills,
+        company_levels,
+    })
+}
+
 pub(crate) fn ensure_consent(consent: bool) -> CommandResult<()> {
     if consent {
         Ok(())

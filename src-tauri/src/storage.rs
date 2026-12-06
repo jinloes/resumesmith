@@ -517,6 +517,9 @@ pub(crate) fn validate_export_request(
     if matches!(kind, ExportKind::Docx) && !contents.starts_with(b"PK\x03\x04") {
         return Err("DOCX export contents do not have a valid ZIP header".to_string());
     }
+    if matches!(kind, ExportKind::Markdown) && std::str::from_utf8(contents).is_err() {
+        return Err("Markdown export contents must be valid UTF-8".to_string());
+    }
     Ok(())
 }
 
@@ -537,6 +540,7 @@ fn validate_export_filename(filename: &str, kind: &ExportKind) -> CommandResult<
         ExportKind::Pdf => "pdf",
         ExportKind::Docx => "docx",
         ExportKind::Json => "json",
+        ExportKind::Markdown => "md",
     };
     if Path::new(filename)
         .extension()

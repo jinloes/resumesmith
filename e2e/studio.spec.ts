@@ -558,3 +558,102 @@ test("meets WCAG 2.2 AA contrast and ARIA rules across light, dark, menus, and p
     .analyze();
   expect(formatViolations(darkLibraryScan.violations)).toEqual([]);
 });
+
+test("scores pasted job descriptions in Job matches, exports a Markdown report, hands off to Tailor & Coach, and passes WCAG 2.2 AA", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "try a fictional example" }).click();
+  await expect(page.getByTestId("resume-preview")).toContainText("Alex Morgan");
+
+  await page.getByRole("button", { name: /Job matches/ }).click();
+  await expect(page.getByLabel("Job matches workbench")).toBeVisible();
+
+  // Add a low-match sales role (manual drawer opens automatically in browser preview)
+  await page.getByLabel("Job title *").fill("Enterprise Account Executive");
+  await page.getByLabel("Company", { exact: true }).fill("SalesCo");
+  await page.getByLabel("Location", { exact: true }).fill("New York, NY");
+  await page
+    .getByLabel("Job description *")
+    .fill("Drive enterprise SaaS sales using Salesforce and HubSpot.");
+  await page.getByRole("button", { name: "Add & score locally" }).click();
+
+  // Reopen Paste JD drawer and add a high-match product design role (including hostile long title/bullets)
+  await page.getByRole("button", { name: "Paste JD", exact: true }).click();
+  await page
+    .getByLabel("Job title *")
+    .fill("Senior Product Designer, Design Systems");
+  await page.getByLabel("Company", { exact: true }).fill("Morrow Labs");
+  await page.getByLabel("Location", { exact: true }).fill("Remote - US");
+  await page
+    .getByLabel("Job description *")
+    .fill(
+      "## Responsibilities\n- Lead product design, Figma prototyping, design systems, user research, and WCAG accessibility.\n- Partner with engineering across https://careers.example.com/very-long-unbreakable-job-identifier-0001-0002-0003.",
+    );
+  await page.getByRole("button", { name: "Add & score locally" }).click();
+
+  // Product design role ranks first in the master list and opens automatically in the detail reader
+  const rows = page.locator("article.job-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(
+    "Senior Product Designer, Design Systems",
+  );
+  const reader = page.getByLabel(
+    /Job details: Senior Product Designer, Design Systems at Morrow Labs/,
+  );
+  await expect(reader).toBeVisible();
+  await expect(reader).toContainText("High match");
+
+  // Save shortlist toggle works
+  await reader.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: "Saved (1)" })).toBeVisible();
+
+  // Capture rendered light-mode workbench and scan WCAG 2.2 AA
+  await page.screenshot({
+    path: testInfo.outputPath("job-matches-light.png"),
+  });
+  const formatViolations = (
+    violations: Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"],
+  ) =>
+    violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${n.failureSummary ?? ""})`).join("; ")}`,
+    );
+  const lightJobsScan = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(formatViolations(lightJobsScan.violations)).toEqual([]);
+
+  // Switch to dark theme, capture rendered dark workbench, and scan WCAG 2.2 AA
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByLabel("Switch to dark studio theme").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.screenshot({
+    path: testInfo.outputPath("job-matches-dark.png"),
+  });
+  const darkJobsScan = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(formatViolations(darkJobsScan.violations)).toEqual([]);
+
+  // Export Markdown match report and verify file contents
+  const mdDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export Markdown report" }).click();
+  const mdPath = await (await mdDownload).path();
+  if (!mdPath) throw new Error("Missing Markdown report download.");
+  const reportText = await readFile(mdPath, "utf-8");
+  expect(reportText).toContain("# Job Match Report");
+  expect(reportText).toContain("Senior Product Designer, Design Systems");
+  expect(reportText).toContain("Morrow Labs");
+
+  // Hand off top match straight into Studio Tailor & Coach
+  await reader
+    .getByRole("button", { name: "Tailor resume for this job" })
+    .click();
+  await expect(
+    page.getByRole("tab", { name: "Tailor & Coach", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Job description")).toContainText(
+    "Senior Product Designer, Design Systems — Morrow Labs",
+  );
+});

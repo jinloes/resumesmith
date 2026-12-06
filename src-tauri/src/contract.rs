@@ -598,4 +598,203 @@ pub enum ExportKind {
     Pdf,
     Docx,
     Json,
+    #[serde(rename = "md")]
+    Markdown,
+}
+
+pub(crate) const MAX_JOB_SEARCH_BOARDS: usize = 150;
+pub(crate) const MAX_JOB_POSTINGS: usize = 500;
+pub(crate) const MAX_JOB_DESCRIPTION_TEXT_BYTES: usize = 16_000;
+pub(crate) const MAX_JOB_AI_CANDIDATES: usize = 5;
+pub(crate) const MAX_JOB_AI_LIST_ITEMS: usize = 6;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AtsBoardKind {
+    Greenhouse,
+    Lever,
+    Ashby,
+    Workday,
+    Amazon,
+    Apple,
+    Netflix,
+    Atlassian,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JobSourceKind {
+    Greenhouse,
+    Lever,
+    Ashby,
+    Workday,
+    Amazon,
+    Apple,
+    Netflix,
+    Atlassian,
+    Adzuna,
+    Jsearch,
+    Himalayas,
+    Remotive,
+    Arbeitnow,
+    Manual,
+}
+
+impl From<AtsBoardKind> for JobSourceKind {
+    fn from(value: AtsBoardKind) -> Self {
+        match value {
+            AtsBoardKind::Greenhouse => Self::Greenhouse,
+            AtsBoardKind::Lever => Self::Lever,
+            AtsBoardKind::Ashby => Self::Ashby,
+            AtsBoardKind::Workday => Self::Workday,
+            AtsBoardKind::Amazon => Self::Amazon,
+            AtsBoardKind::Apple => Self::Apple,
+            AtsBoardKind::Netflix => Self::Netflix,
+            AtsBoardKind::Atlassian => Self::Atlassian,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AtsBoardTarget {
+    pub kind: AtsBoardKind,
+    pub slug: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobSearchRequest {
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub remote_only: bool,
+    #[serde(default)]
+    pub include_adzuna: bool,
+    #[serde(default)]
+    pub include_jsearch: bool,
+    #[serde(default)]
+    pub include_himalayas: bool,
+    #[serde(default)]
+    pub include_remotive: bool,
+    #[serde(default)]
+    pub include_arbeitnow: bool,
+    #[serde(default)]
+    pub ats_boards: Vec<AtsBoardTarget>,
+    #[serde(default = "default_job_search_limit")]
+    pub limit: usize,
+}
+
+fn default_job_search_limit() -> usize {
+    120
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobPosting {
+    pub id: String,
+    pub source: JobSourceKind,
+    pub source_label: String,
+    pub title: String,
+    pub company: String,
+    pub location: String,
+    pub remote: bool,
+    pub url: String,
+    pub published_at: String,
+    pub description: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobSourceStatus {
+    pub source: JobSourceKind,
+    pub label: String,
+    pub fetched_count: usize,
+    pub matched_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobSearchResponse {
+    pub postings: Vec<JobPosting>,
+    pub sources: Vec<JobSourceStatus>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobMatchAiCandidate {
+    pub job_id: String,
+    pub title: String,
+    pub company: String,
+    pub location: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JobFitVerdict {
+    Strong,
+    Good,
+    Stretch,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobMatchAiItem {
+    pub job_id: String,
+    pub verdict: JobFitVerdict,
+    pub fit_summary: String,
+    pub strengths: Vec<String>,
+    pub gaps: Vec<String>,
+    pub tailoring_angle: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobMatchAiReport {
+    pub items: Vec<JobMatchAiItem>,
+}
+
+pub(crate) const MAX_JOB_PROFILE_COMPANIES: usize = 12;
+pub(crate) const MAX_JOB_PROFILE_QUERIES: usize = 8;
+pub(crate) const MAX_JOB_PROFILE_SKILLS: usize = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CareerLevelTier {
+    Entry,
+    Mid,
+    Senior,
+    Staff,
+    Principal,
+    Manager,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompanyLevelMapping {
+    pub company: String,
+    pub level: String,
+    pub title_equivalent: String,
+    pub rationale: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobSearchProfile {
+    pub target_level: CareerLevelTier,
+    pub level_label: String,
+    pub level_rationale: String,
+    pub suggested_queries: Vec<String>,
+    pub core_skills: Vec<String>,
+    pub company_levels: Vec<CompanyLevelMapping>,
 }
