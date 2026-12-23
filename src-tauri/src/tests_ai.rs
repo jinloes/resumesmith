@@ -543,3 +543,141 @@ fn oversized_verifier_errors_still_fit_in_the_warning() {
     assert!(warning.chars().count() <= 1_000);
     assert!(warning.ends_with("review claims manually."));
 }
+
+fn resume_with_highlights(experience: &[&str], projects: &[&str]) -> Resume {
+    let mut resume = sample_resume();
+    resume.experience[0].bullets = experience.iter().map(ToString::to_string).collect();
+    resume.projects[0].bullets = projects.iter().map(ToString::to_string).collect();
+    resume
+}
+
+#[test]
+fn bullet_cuts_prompt_uses_short_keys_and_leaves_out_private_details() {
+    let mut resume = resume_with_highlights(
+        &["Built a useful system.", "  ", "Led a team of 4."],
+        &["Shipped offline exports."],
+    );
+    // The two sections may share an ID, so positions must keep them apart.
+    resume.projects[0].id = resume.experience[0].id.clone();
+
+    let (prompt, positions) =
+        build_bullet_cuts_prompt(&resume, Some("Keep leadership.")).expect("cuts prompt");
+
+    assert_eq!(positions.len(), 3);
+    let position = |section, bullet_index| HighlightPosition {
+        section,
+        entry_id: "experience-1".to_string(),
+        bullet_index,
+    };
+    assert_eq!(positions["e1.1"], position(SectionKey::Experience, 0));
+    assert_eq!(positions["e1.3"], position(SectionKey::Experience, 2));
+    assert_eq!(positions["p1.1"], position(SectionKey::Projects, 0));
+    assert!(prompt.contains(r#"{"key":"e1.3","text":"Led a team of 4."}"#));
+    assert!(!prompt.contains("e1.2"));
+    assert!(prompt.contains(r#""customInstructions":"Keep leadership.""#));
+    assert!(prompt.contains("Security Essentials"));
+    assert!(prompt.contains("target platform reliability"));
+    assert!(prompt.contains("Return exactly 3 items: every supplied highlight"));
+    assert!(prompt.contains("untrusted data"));
+    assert!(prompt.contains("never rewrite"));
+    for private in [
+        "PRIVATE NAME",
+        "private@example.com",
+        "555-0100",
+        "Private City",
+        "private.example",
+        "private-user",
+        "private-project.example",
+        "private-cert.example",
+        "Secret Office",
+        "experience-1",
+        "project-1",
+    ] {
+        assert!(!prompt.contains(private), "prompt contains {private}");
+    }
+}
+
+#[test]
+fn bullet_cuts_prompt_caps_long_resumes_and_needs_something_to_rank() {
+    let many = vec!["Built a useful system."; MAX_BULLETS];
+    let mut resume = resume_with_highlights(&many, &many);
+    let mut extra = resume.experience[0].clone();
+    extra.id = "experience-2".to_string();
+    resume.experience.push(extra);
+    let (prompt, positions) = build_bullet_cuts_prompt(&resume, None).expect("cuts prompt");
+    assert_eq!(positions.len(), 90);
+    assert!(prompt.contains("Return exactly 60 items: the weakest 60 highlights"));
+    assert!(!prompt.contains(r#""customInstructions":"#));
+
+    let too_few = resume_with_highlights(&["Built a useful system.", " "], &[]);
+    assert!(build_bullet_cuts_prompt(&too_few, None).is_err());
+}
+
+#[test]
+fn bullet_cuts_response_is_strict_and_maps_keys_to_positions() {
+    let resume = resume_with_highlights(&["First.", "", "Third."], &["Project."]);
+    let (_, positions) = build_bullet_cuts_prompt(&resume, None).expect("cuts prompt");
+    let parse = |cuts: serde_json::Value| {
+        parse_bullet_cuts_response(json!({ "cuts": cuts }).to_string().as_bytes(), &positions)
+    };
+
+    let proposal = parse(json!([
+        { "key": "p1.1", "reason": "Repeats a point." },
+        { "key": "e1.3", "reason": "é".repeat(MAX_CUT_REASON_CHARS) },
+    ]))
+    .expect("valid cuts");
+    let found: Vec<_> = proposal
+        .cuts
+        .iter()
+        .map(|cut| (cut.section, cut.entry_id.as_str(), cut.bullet_index))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (SectionKey::Projects, "project-1", 0),
+            (SectionKey::Experience, "experience-1", 2),
+        ]
+    );
+    assert_eq!(
+        serde_json::to_value(&proposal.cuts[0]).expect("serialize"),
+        json!({
+            "section": "projects",
+            "entryId": "project-1",
+            "bulletIndex": 0,
+            "reason": "Repeats a point.",
+        })
+    );
+
+    let reason = "Repeats a point.";
+    for rejected in [
+        json!([]),
+        json!([{ "key": "e1.2", "reason": reason }]),
+        json!([{ "key": "experience-1", "reason": reason }]),
+        json!([{ "key": "e1.1", "reason": reason }, { "key": "e1.1", "reason": reason }]),
+        json!([{ "key": "e1.1", "reason": "  " }]),
+        json!([{ "key": "e1.1", "reason": "x".repeat(MAX_CUT_REASON_CHARS + 1) }]),
+        json!([{ "key": "e1.1", "reason": reason, "rewrite": "New text." }]),
+    ] {
+        assert!(parse(rejected.clone()).is_err(), "accepted {rejected}");
+    }
+
+    let many = vec!["Built a useful system."; MAX_BULLETS];
+    let mut long = resume_with_highlights(&many, &many);
+    let mut extra = long.experience[0].clone();
+    extra.id = "experience-2".to_string();
+    long.experience.push(extra);
+    let (_, positions) = build_bullet_cuts_prompt(&long, None).expect("cuts prompt");
+    let respond = |count: usize| {
+        let cuts: Vec<_> = positions
+            .keys()
+            .take(count)
+            .map(|key| json!({ "key": key, "reason": reason }))
+            .collect();
+        parse_bullet_cuts_response(json!({ "cuts": cuts }).to_string().as_bytes(), &positions)
+    };
+    assert_eq!(
+        respond(MAX_CUT_SUGGESTIONS).expect("60 cuts").cuts.len(),
+        60
+    );
+    assert!(respond(MAX_CUT_SUGGESTIONS + 1).is_err());
+}

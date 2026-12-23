@@ -2,7 +2,7 @@ use crate::{
     contract::*,
     validation::{validate_bullets, validate_nonempty_text, validate_text},
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) fn copilot_json_candidates(output: &[u8]) -> CommandResult<Vec<String>> {
     if output.len() > MAX_GENERATION_OUTPUT_BYTES {
@@ -332,6 +332,61 @@ pub(crate) fn parse_role_tailor_response(
         }
     }
     Err(last_error.unwrap_or_else(|| "AI response was empty".to_string()))
+}
+
+pub(crate) fn parse_bullet_cuts_response(
+    output: &[u8],
+    positions: &HashMap<String, HighlightPosition>,
+) -> CommandResult<CutProposal> {
+    let mut last_error = None;
+    for candidate in json_candidates(output)? {
+        match serde_json::from_str::<CutsRawResponse>(&candidate) {
+            Ok(raw) => match resolve_cuts(raw, positions) {
+                Ok(proposal) => return Ok(proposal),
+                Err(error) => last_error = Some(error),
+            },
+            Err(error) => {
+                last_error = Some(format!(
+                    "AI response is not valid bullet cuts JSON: {error}"
+                ))
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "AI response was empty".to_string()))
+}
+
+fn resolve_cuts(
+    raw: CutsRawResponse,
+    positions: &HashMap<String, HighlightPosition>,
+) -> CommandResult<CutProposal> {
+    if raw.cuts.is_empty() || raw.cuts.len() > MAX_CUT_SUGGESTIONS {
+        return Err(format!(
+            "AI must suggest between 1 and {MAX_CUT_SUGGESTIONS} highlights to cut"
+        ));
+    }
+    let mut seen = HashSet::with_capacity(raw.cuts.len());
+    let mut cuts = Vec::with_capacity(raw.cuts.len());
+    for cut in raw.cuts {
+        let position = positions
+            .get(&cut.key)
+            .ok_or_else(|| "AI suggested cutting a highlight that does not exist".to_string())?;
+        validate_nonempty_text("cut reason", &cut.reason, MAX_BULLET_BYTES)?;
+        if cut.reason.chars().count() > MAX_CUT_REASON_CHARS {
+            return Err(format!(
+                "A cut reason exceeds {MAX_CUT_REASON_CHARS} characters"
+            ));
+        }
+        if !seen.insert(cut.key) {
+            return Err("AI suggested cutting the same highlight twice".to_string());
+        }
+        cuts.push(CutSuggestion {
+            section: position.section,
+            entry_id: position.entry_id.clone(),
+            bullet_index: position.bullet_index,
+            reason: cut.reason,
+        });
+    }
+    Ok(CutProposal { cuts })
 }
 
 pub(crate) fn parse_imported_structure_response(

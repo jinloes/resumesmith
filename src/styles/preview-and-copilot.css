@@ -578,6 +578,73 @@
 .proposal-card li {
   margin-bottom: 8px;
 }
+.cut-request {
+  margin-top: 8px;
+}
+.cut-request-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.cut-request-bar select {
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+.cut-request-bar select:disabled {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.proposal-card .cut-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.proposal-card .cut-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  margin: 0;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  white-space: normal;
+}
+.cut-list input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin: 3px 0 0;
+  accent-color: var(--green);
+  /* Keeps a focused tick box clear of the pinned page estimate. */
+  scroll-margin-bottom: 72px;
+}
+.cut-reason,
+.cut-estimate {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.cut-reason {
+  margin: 4px 0 0;
+}
+.cut-estimate {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
 .proposal-notes {
   padding: 0 10px 3px;
   border-left: 2px solid #d8e5c6;

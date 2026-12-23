@@ -27,6 +27,7 @@ responsibilities change.
 | `src/model/library.ts`              | Master Career Library schemas, resume-to-library item synchronization, and tailored variant builder                                                        |
 | `src/model/analysis.ts`             | Keyword triage helpers, URL normalization, exact PDF page counting, and filenames                                                                          |
 | `src/model/pdfLayout.ts`            | PDF type/spacing metrics shared by `ResumeDocument` and the render-free page-count estimate                                                                |
+| `src/model/cuts.ts`                 | Cut-suggestion schema and validation, page-target pre-selection, highlight removal, and the shorter copy's title                                           |
 | `src/model/jobs.ts`                 | Public ATS/job-feed Zod contracts, slug validation, starter ATS presets, saved-job shortlist schema, and `resumesmith.job-finder.v1` watchlist persistence |
 | `src/jobMatcher.ts`                 | Deterministic local job-to-resume scorer (0–100 + tier + level fit), manual JD builder, Markdown match report, & JD handoff/tailored-copy title helpers    |
 | `src/jobLevels.ts`                  | Local Levels.fyi-style company level ladder table, resume level estimator, posting level detector, and level-fit evaluator                                 |
@@ -78,6 +79,7 @@ responsibilities change.
 | `src/components/copilot/ProviderConnectionCard.tsx`   | Collapsible AI provider/model/verifier settings, live provider model refresh, OS credential key controls, and Copilot CLI sign-in                  |
 | `src/components/copilot/KeywordTriageCard.tsx`        | Interactive job-description keyword chips (`Add skill`, `Skip`, `Restore`)                                                                         |
 | `src/components/copilot/RewriteProposalsSection.tsx`  | Whole-resume and single-role selective proposal cards with checkbox `Include` / `Keep original` toggles and `Select all` / `Keep all original` bar |
+| `src/components/copilot/CutSuggestionsSection.tsx`    | Page target, cut request, and reviewed tick list that creates a shorter copy                                                                       |
 | `src/components/copilot/AprCoachingSection.tsx`       | APR accomplishment target picker, rubric feedback, Q&A inputs, external AI agent prompt copy/paste handoff, and initial/refined rewrite comparison |
 | `src/components/copilot/aprAgentHandoff.ts`           | Pure builder/parser for privacy-safe APR external-agent prompts (`Q1`/`A1`) and multi-format pasted reply parsing (`aprAgentHandoff.test.ts`)      |
 | `src/components/ResumePreview.tsx`                    | Live on-screen resume preview honoring section order, page size, density, and measured page-break markers                                          |
@@ -105,8 +107,8 @@ responsibilities change.
 | `src-tauri/src/job_credentials.rs`   | OS Keychain (`keyring`) and environment-variable credential store for Adzuna and JSearch all-company job-aggregator APIs                                                                      |
 | `src-tauri/src/providers.rs`         | `ProviderKind`, `AiSettings`, OS keyring `CredentialStore`, API-key resolution, and model/endpoint URL validation                                                                             |
 | `src-tauri/src/provider_http.rs`     | Shared cancellable HTTP completion and `/models` discovery client for OpenAI, Anthropic, Google Gemini, and Ollama endpoints                                                                  |
-| `src-tauri/src/prompts.rs`           | Redacted, delimited untrusted prompt builders for whole-resume, summary options, skill grouping, single-role, APR, grounding verifier, and import mapping                                     |
-| `src-tauri/src/responses.rs`         | Strict JSON parsers/normalizers for whole-resume, summary options, skill grouping, single-role, grounding verification, and resume import responses                                           |
+| `src-tauri/src/prompts.rs`           | Redacted, delimited untrusted prompt builders for whole-resume, summary options, skill grouping, single-role, bullet cuts, APR, grounding verifier, and import mapping                        |
+| `src-tauri/src/responses.rs`         | Strict JSON parsers/normalizers for whole-resume, summary options, skill grouping, single-role, bullet cuts, grounding verification, and resume import responses                              |
 | `src-tauri/src/apr_responses.rs`     | Strict JSON parsers, unchanged-rewrite normalizers, and target/answer echo binders for APR analysis and refinement                                                                            |
 | `src-tauri/src/workflows.rs`         | Provider dispatch (`dispatch_ai_prompt`) and end-to-end native AI + optional grounding-verifier orchestration                                                                                 |
 | `src-tauri/src/tests_workspace.rs`   | Native unit tests for v2 validation, v1 migration, Career Library invariants, atomic saves, and PDF/DOCX export headers                                                                       |

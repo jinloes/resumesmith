@@ -8,6 +8,7 @@ export type AiBusyKind =
   | "summaryOptions"
   | "skillGroups"
   | "tailorRole"
+  | "cuts"
   | "importCleanup"
   | "analyze"
   | "refine"

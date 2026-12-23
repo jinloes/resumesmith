@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,10 +11,14 @@ import {
   defaultAiSettings,
   emptyCareerLibrary,
   exampleResume,
+  estimatePageCount,
   WORKSPACE_VERSION,
+  type CutProposal,
   type JobPosting,
+  type Resume,
   type Workspace,
 } from "./model";
+import { auditResume } from "./audit";
 import * as platform from "./platform";
 import App from "./App";
 
@@ -47,6 +52,7 @@ vi.mock("./platform", async (importOriginal) => {
     generateSummaryOptions: vi.fn(),
     generateSkillGroups: vi.fn(),
     tailorExperienceRole: vi.fn(),
+    suggestBulletCuts: vi.fn(),
     structureImportedResume: vi.fn(),
     loginToCopilot: vi.fn(),
     cancelAiRequest: vi.fn().mockResolvedValue(undefined),
@@ -2079,5 +2085,354 @@ describe("resume studio", () => {
       ).getByRole("button", { name: /Undo/ }),
     );
     expect(description().value).toBe("Original job description");
+  });
+});
+
+describe("cut suggestions", () => {
+  const LONG_TITLE = "Everything I have done";
+
+  function longResume(): Resume {
+    const base = exampleResume();
+    return {
+      ...base,
+      title: LONG_TITLE,
+      experience: Array.from({ length: 8 }, (_, job) => ({
+        ...base.experience[0],
+        id: `job-${job}`,
+        role: `Role ${job}`,
+        company: `Company ${job}`,
+        bullets: Array.from(
+          { length: 7 },
+          (_, index) =>
+            `Job ${job} item ${index} replaced a manual process, documented the approach, and trained the people who rely on it every day across several regions.`,
+        ),
+      })),
+    };
+  }
+
+  /** Ranks the oldest job's highlights first, leaving the newest job alone. */
+  function rankOldestFirst(resume: Resume): CutProposal {
+    return {
+      cuts: [...resume.experience]
+        .slice(1)
+        .reverse()
+        .flatMap((entry) =>
+          entry.bullets.map((_, bulletIndex) => ({
+            section: "experience" as const,
+            entryId: entry.id,
+            bulletIndex,
+            reason: `Older work from ${entry.company}.`,
+          })),
+        ),
+    };
+  }
+
+  let long: Resume;
+
+  beforeEach(() => {
+    long = longResume();
+    workspace.resumes = [long, { ...exampleResume(), title: "Short resume" }];
+    workspace.activeResumeId = long.id;
+    vi.mocked(platform.suggestBulletCuts).mockResolvedValue(
+      rankOldestFirst(long),
+    );
+  });
+
+  async function openTailoring() {
+    fireEvent.click(await screen.findByRole("tab", { name: "Tailor & Coach" }));
+  }
+  const suggestButton = () =>
+    screen.getByRole("button", { name: "Suggest cuts" });
+  const giveConsent = () =>
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Send this content to/ }),
+    );
+  async function requestCuts() {
+    await waitFor(() => {
+      expect(screen.getByLabelText("Provider ready")).toBeInTheDocument();
+    });
+    giveConsent();
+    fireEvent.click(suggestButton());
+  }
+  const review = () => screen.findByRole("region", { name: "Cut suggestions" });
+  const tickCount = (region: HTMLElement) =>
+    within(region)
+      .getAllByRole("checkbox")
+      .filter((box) => (box as HTMLInputElement).checked).length;
+  const lastSaved = () =>
+    vi.mocked(platform.saveWorkspace).mock.lastCall?.[0] as Workspace;
+
+  it("needs consent and a resume that is over the chosen length", async () => {
+    render(<App />);
+    await openTailoring();
+    await waitFor(() => {
+      expect(screen.getByLabelText("Provider ready")).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Shorten to")).toHaveValue("2");
+    expect(screen.getByText(/certifications,/)).toBeVisible();
+    expect(suggestButton()).toBeDisabled();
+    giveConsent();
+    expect(suggestButton()).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Short resume/ }));
+    await openTailoring();
+    giveConsent();
+    expect(suggestButton()).toBeDisabled();
+    expect(
+      screen.getByText(/This resume already fits: about 1 page/),
+    ).toBeVisible();
+    expect(platform.suggestBulletCuts).not.toHaveBeenCalled();
+  });
+
+  it("creates a shorter copy from the ticked highlights and keeps the original", async () => {
+    render(<App />);
+    await openTailoring();
+    fireEvent.change(screen.getByLabelText(/Refinement feedback/), {
+      target: { value: "Keep leadership work." },
+    });
+    await requestCuts();
+    const region = await review();
+    expect(platform.suggestBulletCuts).toHaveBeenCalledWith(
+      expect.objectContaining({ id: long.id }),
+      true,
+      "Keep leadership work.",
+    );
+
+    const first = within(region).getByRole("checkbox", {
+      name: `Leave out: ${long.experience[7].bullets[0]}`,
+    });
+    expect(first).toBeChecked();
+    expect(first).toHaveAccessibleDescription(
+      "Role 7 · Company 7 — Older work from Company 7.",
+    );
+    const status = within(region).getByRole("status");
+    expect(status).toHaveTextContent("The copy would be about 2 pages.");
+    expect(status).not.toHaveTextContent("still over");
+    const forTwoPages = tickCount(region);
+
+    fireEvent.change(screen.getByLabelText("Shorten to"), {
+      target: { value: "1" },
+    });
+    expect(tickCount(region)).toBeGreaterThan(forTwoPages);
+    fireEvent.change(screen.getByLabelText("Shorten to"), {
+      target: { value: "2" },
+    });
+    expect(tickCount(region)).toBe(forTwoPages);
+    expect(platform.suggestBulletCuts).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(first);
+    expect(status).toHaveTextContent(`${forTwoPages - 1} of 49 ticked`);
+    expect(status).toHaveTextContent("still over two pages");
+    fireEvent.click(first);
+
+    const before = structuredClone(long);
+    fireEvent.click(
+      within(region).getByRole("button", { name: "Create shorter copy" }),
+    );
+    expect(
+      screen.getByText(new RegExp(`“${LONG_TITLE}” is unchanged`)),
+    ).toBeVisible();
+    await waitFor(() => expect(lastSaved().resumes).toHaveLength(3));
+    const [original, , copy] = lastSaved().resumes;
+    expect(original).toEqual(before);
+    expect(lastSaved().activeResumeId).toBe(copy.id);
+    expect(copy.title).toBe(`${LONG_TITLE} (trimmed)`);
+    expect(estimatePageCount(copy).pages).toBe(2);
+    expect(copy.experience[0]).toEqual(before.experience[0]);
+    expect(copy.experience.flatMap((entry) => entry.bullets)).toHaveLength(
+      56 - forTwoPages,
+    );
+    expect({
+      ...copy,
+      id: before.id,
+      title: before.title,
+      updatedAt: before.updatedAt,
+      experience: before.experience,
+    }).toEqual(before);
+  });
+
+  it("says what length remains when every suggestion is not enough", async () => {
+    vi.mocked(platform.suggestBulletCuts).mockResolvedValue({
+      cuts: rankOldestFirst(long).cuts.slice(0, 7),
+    });
+    render(<App />);
+    await openTailoring();
+    await requestCuts();
+    const region = await review();
+    expect(tickCount(region)).toBe(6);
+    expect(within(region).getByRole("status")).toHaveTextContent(
+      /about [3-9] pages\. That is still over two pages/,
+    );
+  });
+
+  it("will not create a copy with nothing ticked or after an edit", async () => {
+    vi.mocked(platform.suggestBulletCuts).mockResolvedValue({
+      cuts: rankOldestFirst(long).cuts.slice(0, 1),
+    });
+    render(<App />);
+    await openTailoring();
+    await requestCuts();
+    const region = await review();
+    const create = within(region).getByRole("button", {
+      name: "Create shorter copy",
+    });
+    const box = within(region).getByRole("checkbox");
+    fireEvent.click(box);
+    expect(create).toBeDisabled();
+    fireEvent.click(box);
+    expect(create).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText("Job description"), {
+      target: { value: "A new role." },
+    });
+    expect(create).toBeDisabled();
+    expect(within(region).getByText(/out of date/)).toBeVisible();
+    fireEvent.click(create);
+    expect(
+      screen.queryByText(new RegExp(`“${LONG_TITLE}” is unchanged`)),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reports the resume limit instead of creating a copy", async () => {
+    workspace.resumes = [
+      long,
+      ...Array.from({ length: 49 }, () => exampleResume()),
+    ];
+    render(<App />);
+    await openTailoring();
+    await requestCuts();
+    fireEvent.click(
+      within(await review()).getByRole("button", {
+        name: "Create shorter copy",
+      }),
+    );
+    expect(screen.getByText(/You can keep up to 50 resumes/)).toBeVisible();
+    expect(await review()).toBeVisible();
+  });
+
+  it("drops suggestions when another resume is opened, even while waiting", async () => {
+    let answer: (value: CutProposal) => void = () => undefined;
+    vi.mocked(platform.suggestBulletCuts).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<App />);
+    await openTailoring();
+    await requestCuts();
+    expect(
+      await screen.findByRole("button", { name: "Ranking highlights…" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /My resumes/ }));
+    const card = screen
+      .getAllByRole("button", { name: /Short resume/ })
+      .find((button) => button.classList.contains("library-card-open"));
+    fireEvent.click(card as HTMLElement);
+    await openTailoring();
+    answer(rankOldestFirst(long));
+    await waitFor(() => expect(suggestButton()).toBeInTheDocument());
+    expect(
+      screen.queryByRole("region", { name: "Cut suggestions" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Cut suggestions are ready/),
+    ).not.toBeInTheDocument();
+
+    const openFromSidebar = (name: RegExp) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    openFromSidebar(new RegExp(LONG_TITLE));
+    await openTailoring();
+    await requestCuts();
+    await review();
+    openFromSidebar(/Short resume/);
+    await openTailoring();
+    expect(
+      screen.queryByRole("region", { name: "Cut suggestions" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["answer", "error"])(
+    "ignores a late %s after leaving a resume and coming back",
+    async (outcome) => {
+      let settle: () => void = () => undefined;
+      vi.mocked(platform.suggestBulletCuts).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          settle = () =>
+            outcome === "answer"
+              ? resolve(rankOldestFirst(long))
+              : reject(new Error("Late failure"));
+        }),
+      );
+      render(<App />);
+      await openTailoring();
+      await requestCuts();
+      for (const title of [/Short resume/, new RegExp(LONG_TITLE)]) {
+        fireEvent.click(screen.getByRole("button", { name: /My resumes/ }));
+        const card = screen
+          .getAllByRole("button", { name: title })
+          .find((button) => button.classList.contains("library-card-open"));
+        fireEvent.click(card as HTMLElement);
+      }
+      await openTailoring();
+      await act(async () => settle());
+
+      expect(suggestButton()).toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Cut suggestions" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Cut suggestions are ready|Late failure/),
+      ).not.toBeInTheDocument();
+      giveConsent();
+      expect(suggestButton()).toBeEnabled();
+    },
+  );
+
+  it("can be cancelled and shows a failed request without changing anything", async () => {
+    let answer: (value: CutProposal) => void = () => undefined;
+    vi.mocked(platform.suggestBulletCuts).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<App />);
+    await openTailoring();
+    await requestCuts();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel request" }),
+    );
+    await waitFor(() => expect(suggestButton()).toBeInTheDocument());
+    expect(platform.cancelAiRequest).toHaveBeenCalled();
+    expect(
+      screen.getByRole("checkbox", { name: /Send this content to/ }),
+    ).not.toBeChecked();
+    expect(suggestButton()).toBeDisabled();
+    await act(async () => answer(rankOldestFirst(long)));
+    expect(
+      screen.queryByRole("region", { name: "Cut suggestions" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Cut suggestions are ready/),
+    ).not.toBeInTheDocument();
+
+    vi.mocked(platform.suggestBulletCuts).mockRejectedValueOnce(
+      new Error("AI suggested cutting the same highlight twice"),
+    );
+    await requestCuts();
+    expect(
+      await screen.findByText(/cutting the same highlight twice/),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("region", { name: "Cut suggestions" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mentions cut suggestions in the page-length check", () => {
+    const check = auditResume(long).items.find(
+      (item) => item.id === "resume-length",
+    );
+    expect(check?.status).toBe("warn");
+    expect(check?.targetTab).toBe("content");
+    expect(check?.detail).toMatch(/desktop app, Tailor & Coach can suggest/);
   });
 });

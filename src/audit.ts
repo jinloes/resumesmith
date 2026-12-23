@@ -771,7 +771,7 @@ export function auditResume(resume: Resume): ResumeAudit {
     label: "Two pages or fewer",
     detail:
       pagination.pages > 2
-        ? `About ${pagination.pages} pages. Outside academic, medical, or federal applications, most recruiters expect one or two—trim older roles first.`
+        ? `About ${pagination.pages} pages. Outside academic, medical, or federal applications, most recruiters expect one or two—trim older roles first. In the desktop app, Tailor & Coach can suggest which highlights to cut.`
         : `About ${pagination.pages} page${pagination.pages === 1 ? "" : "s"}, a length recruiters expect.`,
     targetTab: "content",
   });

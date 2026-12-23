@@ -399,7 +399,7 @@ function sliceText(text: string, end: number): string {
   return text.slice(0, end).replace(/[\uD800-\uDBFF]$/, "");
 }
 
-function truncateToBytes(text: string, maxBytes: number): string {
+export function truncateToBytes(text: string, maxBytes: number): string {
   const encoder = new TextEncoder();
   if (encoder.encode(text).length <= maxBytes) return text;
   let low = 0;

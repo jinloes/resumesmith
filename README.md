@@ -70,7 +70,9 @@ desktop AI providers. It does not read your desktop workspace.
   **Anthropic**, **Google Gemini** (with OS keychain API key storage), and local
   **Ollama / OpenAI-compatible** endpoints, optional **2-model factual grounding
   verification**, instant request cancellation, explicit per-request consent,
-  selective word-diff review, and APR accomplishment coaching.
+  selective word-diff review, and APR accomplishment coaching. **Suggest cuts**
+  ranks the weakest highlights of a long resume, ticks just enough to reach an
+  estimated one or two pages, and creates a shorter copy after you review it.
 - A local-first **Job matches** view that searches across all companies via
   **Adzuna**, **JSearch** (Google Jobs / LinkedIn / Indeed / Glassdoor, keys in
   OS Keychain), no-key feeds (**Himalayas**, **Remotive**, **Arbeitnow**), and
@@ -203,6 +205,12 @@ showing an error. Refinement is unavailable in the browser preview.
 - Whole-resume AI requests send the summary, work history, projects (excluding
   project URLs), education, certifications (excluding credential URLs), skills,
   skill groups, professional headline, and job description to your configured AI provider.
+  Cut suggestions send those same fields, with short temporary labels in place
+  of internal IDs, plus any refinement feedback you typed. The AI only ranks
+  highlights and gives a reason for each; page counts are estimated on your
+  device. The original resume never changes. A shorter copy keeps its Career
+  Library links, so saving one of its roles or projects to the library replaces
+  the longer list stored there.
   AI skill-grouping requests send only your skills list, professional headline,
   and job description to propose categorized groups, ATS formatting
   improvements, and relevance feedback (without inventing unstated skills). APR requests

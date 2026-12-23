@@ -3,7 +3,9 @@ import {
   createResume,
   errorMessage,
   PROVIDER_LABELS,
+  resumeWithoutCuts,
   syncResumeToCareerLibrary,
+  trimmedResumeTitle,
   type JobPosting,
   type Resume,
   type SectionKey,
@@ -225,6 +227,38 @@ function App() {
     });
   }
 
+  function createTrimmedCopy() {
+    const suggestions = ai.cutSuggestions;
+    if (!suggestions) return;
+    if (suggestions.source !== resumeSnapshot) {
+      report(
+        new Error(
+          "Your resume changed. Ask for new cut suggestions before creating a copy.",
+        ),
+      );
+      return;
+    }
+    const cuts = suggestions.value.cuts.filter(
+      (_, index) => suggestions.selection[index],
+    );
+    if (!cuts.length) {
+      report(new Error("Tick at least one highlight to leave out."));
+      return;
+    }
+    const original = suggestions.resume;
+    const copy: Resume = {
+      ...structuredClone(resumeWithoutCuts(original, cuts)),
+      id: crypto.randomUUID(),
+      title: trimmedResumeTitle(original.title),
+      updatedAt: new Date().toISOString(),
+    };
+    if (!addResume(copy)) return;
+    setNotice({
+      kind: "success",
+      text: `Created “${copy.title}” without ${cuts.length} highlight${cuts.length === 1 ? "" : "s"}. “${original.title}” is unchanged.`,
+    });
+  }
+
   const io = useResumeDocumentIo({
     workspace,
     resume,
@@ -242,6 +276,7 @@ function App() {
     ai.busy === "generate" ||
     ai.busy === "summaryOptions" ||
     ai.busy === "tailorRole" ||
+    ai.busy === "cuts" ||
     ai.busy === "importCleanup" ||
     ai.busy === "analyze" ||
     ai.busy === "refine" ||
@@ -623,6 +658,7 @@ function App() {
                 onSetTab={setTab}
                 onChangeResume={changeResume}
                 onAddResume={addResume}
+                onCreateTrimmedCopy={createTrimmedCopy}
                 onTriggerResumeImport={() => resumeImportInput.current?.click()}
                 onUpdateWorkspace={update}
                 onSetNotice={setNotice}

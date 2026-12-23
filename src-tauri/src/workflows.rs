@@ -239,6 +239,26 @@ pub(crate) fn tailor_experience_role_with_provider(
     Ok(proposal)
 }
 
+pub(crate) fn suggest_bullet_cuts_with_provider(
+    app: &AppHandle,
+    resume: &Resume,
+    custom_instructions: Option<&str>,
+    cancel: &AiCancelFlag,
+) -> CommandResult<CutProposal> {
+    let settings = load_ai_settings_for_app(app)?;
+    let (prompt, positions) = build_bullet_cuts_prompt(resume, custom_instructions)?;
+    let output = run_ai_prompt(
+        app,
+        &settings,
+        settings.primary_provider,
+        &settings.primary_model,
+        &prompt,
+        ReasoningEffort::Medium,
+        cancel,
+    )?;
+    parse_bullet_cuts_response(&output, &positions)
+}
+
 pub(crate) fn structure_imported_resume_with_provider(
     app: &AppHandle,
     redacted_lines: &[String],

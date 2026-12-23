@@ -163,6 +163,7 @@ browser behavior. Its desktop methods invoke:
 | `generate_summary_options`         | React to Rust | Validated 3-angle summary proposal (+ optional grounding)                                                                                     |
 | `generate_skill_groups`            | React to Rust | Validated ATS/recruiter skill groups, formatting suggestions, and relevance review                                                            |
 | `tailor_experience_role`           | React to Rust | Validated single-role/project bullet proposal                                                                                                 |
+| `suggest_bullet_cuts`              | React to Rust | Validated ranking of highlights to cut, with a reason for each                                                                                |
 | `analyze_accomplishment`           | React to Rust | Validated, transient APR review for one bullet                                                                                                |
 | `refine_accomplishment`            | React to Rust | Validated, transient answer- and feedback-bound rewrite                                                                                       |
 | `structure_imported_resume`        | React to Rust | Consented, PII-redacted import section structure assist                                                                                       |
@@ -228,8 +229,8 @@ AI is an opt-in editing aid, not an autonomous actor:
    can reach the system credential store, while `COPILOT_HOME`, `GH_CONFIG_DIR`,
    XDG paths, cache, and temporary storage remain app-owned.
 7. Copilot CLI requests use the selected model (defaulting to `claude-sonnet-5.5`)
-   with task-calibrated `--reasoning-effort` (`medium` for APR rubric analysis;
-   `low` for answer-guided refinement and proposals); unavailable model access
+   with task-calibrated `--reasoning-effort` (`medium` for APR rubric analysis
+   and cut suggestions; `low` for answer-guided refinement and proposals); unavailable model access
    is surfaced as a request failure with no silent fallback.
 8. The app reads the CLI-owned JSON-with-comments configuration, preserves its
    existing settings, and atomically writes strict JSON with ResumeSmith's
@@ -251,6 +252,15 @@ AI is an opt-in editing aid, not an autonomous actor:
 12. React validates the proposal again, displays word-level diffs with per-item
     Include/Keep-original controls, rejects stale proposals, and applies only
     selected summary, experience bullets, and project bullets.
+
+Cut suggestions split the work between AI and local code. Rust replaces entry IDs
+and highlights with short keys (`e1.3`, `p2.1`), asks only for a ranking with a
+reason per highlight, and maps the validated keys back to section, entry, and
+position. Responses with unknown or repeated keys, blank or overlong reasons, or
+more than 60 items are rejected. React keeps the resume as it was sent, picks how
+many cuts to pre-tick with the local page estimate in `src/model/pdfLayout.ts`,
+and drops an answer that arrives after another resume was opened. Applying never
+edits the source: it adds a new resume without the ticked highlights.
 
 APR analysis uses the same isolation and generation lock but a narrower
 contract. React keeps resume ID, entry ID (experience or project), and bullet

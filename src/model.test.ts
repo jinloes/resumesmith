@@ -31,8 +31,12 @@ import {
   restoreJobKeyword,
   resumeReadiness,
   resumeTotalSkillCount,
+  resumeWithoutCuts,
+  selectCutsForPages,
   skipJobKeyword,
   syncResumeToCareerLibrary,
+  trimmedResumeTitle,
+  validateCutProposal,
   validateProposal,
   validateRoleTailorProposal,
   validateSkillGroupsProposal,
@@ -41,6 +45,7 @@ import {
   validateAprRefinement,
   validateAprTarget,
   WORKSPACE_VERSION,
+  type CutPosition,
 } from "./model";
 import {
   extractDocxLines,
@@ -1292,5 +1297,185 @@ describe("local feedback", () => {
     expect(acronymCheck?.detail).toContain(
       "Cloud Security Posture Management (CSPM)",
     );
+  });
+});
+
+describe("bullet cuts", () => {
+  const highlight = (label: string) =>
+    `${label} led a cross-team delivery that replaced a manual process, documented the approach, and trained the people who rely on it every day across several regions.`;
+
+  function longResume(jobs = 7, perJob = 8) {
+    const base = exampleResume();
+    return {
+      ...base,
+      experience: Array.from({ length: jobs }, (_, job) => ({
+        ...base.experience[0],
+        id: `job-${job}`,
+        bullets: Array.from({ length: perJob }, (_, index) =>
+          highlight(`Job ${job} item ${index}`),
+        ),
+      })),
+    };
+  }
+  const allCuts = (resume: ReturnType<typeof longResume>): CutPosition[] =>
+    [...resume.experience].reverse().flatMap((entry) =>
+      entry.bullets.map((_, bulletIndex) => ({
+        section: "experience" as const,
+        entryId: entry.id,
+        bulletIndex,
+      })),
+    );
+  const pagesAfter = (
+    resume: ReturnType<typeof longResume>,
+    cuts: CutPosition[],
+    selection: boolean[],
+  ) =>
+    estimatePageCount(
+      resumeWithoutCuts(
+        resume,
+        cuts.filter((_, index) => selection[index]),
+      ),
+    ).pages;
+
+  it("ticks the shortest run in order that reaches the page target", () => {
+    const resume = longResume();
+    const cuts = allCuts(resume);
+    expect(estimatePageCount(resume).pages).toBeGreaterThan(2);
+
+    const selection = selectCutsForPages(resume, cuts, 2);
+    expect(pagesAfter(resume, cuts, selection)).toBe(2);
+
+    const last = selection.lastIndexOf(true);
+    const oneFewer = selection.map((value, index) => value && index !== last);
+    expect(pagesAfter(resume, cuts, oneFewer)).toBeGreaterThan(2);
+
+    const forOnePage = selectCutsForPages(resume, cuts, 1);
+    expect(forOnePage.filter(Boolean).length).toBeGreaterThan(
+      selection.filter(Boolean).length,
+    );
+  });
+
+  it("keeps each entry's last highlight, even when the target is out of reach", () => {
+    const resume = longResume(20, 3);
+    resume.experience[19].bullets = ["", highlight("Only one"), " "];
+    const cuts = allCuts(resume).filter(
+      (cut) => cut.entryId !== "job-19" || cut.bulletIndex === 1,
+    );
+    const selection = selectCutsForPages(resume, cuts, 1);
+    const trimmed = resumeWithoutCuts(
+      resume,
+      cuts.filter((_, index) => selection[index]),
+    );
+
+    expect(estimatePageCount(trimmed).pages).toBeGreaterThan(1);
+    expect(selection[0]).toBe(false);
+    expect(selection.filter(Boolean)).toHaveLength(19 * 2);
+    for (const entry of trimmed.experience) {
+      expect(entry.bullets.filter((text) => text.trim())).toHaveLength(1);
+    }
+  });
+
+  it("ticks nothing when the resume already fits", () => {
+    const resume = longResume(1, 3);
+    expect(selectCutsForPages(resume, allCuts(resume), 2)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("removes only the chosen highlights and tells a job from a project", () => {
+    const resume = exampleResume();
+    resume.experience[0].id = "shared";
+    resume.experience[0].bullets = ["First", "", "Third"];
+    resume.projects = [
+      {
+        id: "shared",
+        name: "Side project",
+        subtitle: "",
+        url: "",
+        startDate: "",
+        endDate: "",
+        bullets: ["Project first", "Project second"],
+      },
+    ];
+    const before = structuredClone(resume);
+
+    const trimmed = resumeWithoutCuts(resume, [
+      { section: "projects", entryId: "shared", bulletIndex: 0 },
+    ]);
+
+    expect(trimmed).toEqual({
+      ...before,
+      projects: [{ ...before.projects[0], bullets: ["Project second"] }],
+    });
+    expect(resume).toEqual(before);
+    expect(
+      validateCutProposal(
+        {
+          cuts: [
+            {
+              section: "experience",
+              entryId: "shared",
+              bulletIndex: 0,
+              reason: "Repeats a point.",
+            },
+            {
+              section: "projects",
+              entryId: "shared",
+              bulletIndex: 0,
+              reason: "Older work.",
+            },
+          ],
+        },
+        resume,
+      ).cuts,
+    ).toHaveLength(2);
+  });
+
+  it("rejects suggestions that do not match the resume or the format", () => {
+    const resume = exampleResume();
+    resume.experience[0].bullets = ["First", " "];
+    const cut = {
+      section: "experience",
+      entryId: resume.experience[0].id,
+      bulletIndex: 0,
+      reason: "Repeats a point.",
+    };
+    expect(validateCutProposal({ cuts: [cut] }, resume).cuts).toEqual([cut]);
+    expect(
+      validateCutProposal(
+        { cuts: [{ ...cut, reason: "🙂".repeat(200) }] },
+        resume,
+      ).cuts,
+    ).toHaveLength(1);
+
+    for (const cuts of [
+      [],
+      [cut, cut],
+      [{ ...cut, bulletIndex: 1 }],
+      [{ ...cut, bulletIndex: 9 }],
+      [{ ...cut, entryId: "unknown" }],
+      [{ ...cut, section: "projects" }],
+      [{ ...cut, reason: "  " }],
+      [{ ...cut, reason: "x".repeat(201) }],
+      [{ ...cut, rewrite: "New text" }],
+      Array.from({ length: 61 }, () => cut),
+    ]) {
+      expect(() => validateCutProposal({ cuts }, resume)).toThrow(
+        /Nothing has been changed/,
+      );
+    }
+  });
+
+  it("names the copy within the native 120-byte title limit", () => {
+    const bytes = (text: string) => new TextEncoder().encode(text).length;
+    expect(trimmedResumeTitle("Staff engineer")).toBe(
+      "Staff engineer (trimmed)",
+    );
+    const long = trimmedResumeTitle("é🙂".repeat(60));
+    expect(bytes(long)).toBeLessThanOrEqual(120);
+    expect(long).toMatch(/ \(trimmed\)$/);
+    expect(long).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
 });

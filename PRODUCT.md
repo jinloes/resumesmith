@@ -88,10 +88,15 @@ curated and dynamic role terms locally and separates **Matched**, **Missing**,
 and **Skipped** keywords. Users can add skills they genuinely possess, skip
 terms outside their background, jump straight to coaching a missing keyword, or
 restore skipped terms. Focused sub-views separate **Role Tailoring** (whole
-resume, 3 summary angles, or single-role tailoring with optional 2-model
-grounding badges), **APR Bullet Coach** (rubric review + Q&A refinement), and
+resume, 3 summary angles, single-role tailoring with optional 2-model grounding
+badges, or cut suggestions), **APR Bullet Coach** (rubric review + Q&A refinement), and
 **Provider Setup** (Copilot CLI, OpenAI, Anthropic, Gemini, or local Ollama),
 with instant in-flight request cancellation.
+
+When a resume is estimated to run past one or two pages, **Suggest cuts** asks AI
+to rank its weakest highlights and explain each one. ResumeSmith pre-ticks just
+enough to reach the chosen length, never an entry's last highlight, and the user
+creates a shorter copy after review. The original stays unchanged.
 
 ### 4. Page proofing, variant comparison, quality checks, and export
 
@@ -143,7 +148,7 @@ the list says when a search hit its result limit.
 | Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, ATS-clean single-column PDF/DOCX exports, and LinkedIn highlight copy                                                        | Desktop & browser                        |
 | Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach APR, Skip, and Restore triage                                                                                              | Desktop & browser                        |
 | Quality diagnostics     | Essentials bar + expandable deterministic checks (Completeness, Impact & Verbs including measured results, Formatting including page count and text size, Role Alignment)                      | Desktop & browser                        |
-| Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable APR & role tailoring                                                                        | Desktop only                             |
+| Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable APR & role tailoring; cut suggestions                                                       | Desktop only                             |
 | Job matches & reports   | Public ATS watchlists (Greenhouse/Lever/Ashby) + Himalayas/Remotive/Arbeitnow feeds, manual JD batch scoring, persistent shortlist, tailored-copy handoff, Markdown report export, AI deep fit | Desktop (manual JDs & report: browser)   |
 
 ## Explicit non-goals and current boundaries

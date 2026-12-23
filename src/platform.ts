@@ -19,6 +19,7 @@ import {
   validateAprQuestionAnswers,
   validateAprRefinement,
   validateAprTarget,
+  validateCutProposal,
   validateJobMatchAiReport,
   validateProposal,
   validateRoleTailorProposal,
@@ -30,6 +31,7 @@ import {
   type AprQuestionAnswer,
   type AprRefinement,
   type AprTarget,
+  type CutProposal,
   type ImportedStructureProposal,
   type JobAggregatorCredentialStatus,
   type JobAggregatorKind,
@@ -366,6 +368,29 @@ export async function tailorExperienceRole(
     }),
     resume,
     entryId,
+  );
+}
+
+export async function suggestBulletCuts(
+  resume: Resume,
+  consent: boolean,
+  customInstructions?: string,
+): Promise<CutProposal> {
+  if (!desktop) throw new Error("Cut suggestions require the desktop app.");
+  if (!consent)
+    throw new Error(
+      "Confirm that you want to send this resume to your AI provider.",
+    );
+  const trimmedInstructions = customInstructions?.trim() || undefined;
+  return validateCutProposal(
+    await invoke<unknown>("suggest_bullet_cuts", {
+      resume,
+      consent,
+      ...(trimmedInstructions
+        ? { customInstructions: trimmedInstructions }
+        : {}),
+    }),
+    resume,
   );
 }
 

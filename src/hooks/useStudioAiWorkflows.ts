@@ -9,6 +9,7 @@ import {
   defaultProposalSelection,
   normalizeAprAnswers,
   PROVIDER_LABELS,
+  selectCutsForPages,
   validateAprTarget,
   validateProposal,
   type AiProposal,
@@ -17,6 +18,8 @@ import {
   type AprQuestionAnswer,
   type AprRefinement,
   type AprTarget,
+  type CutProposal,
+  type PageTarget,
   type ProposalSelection,
   type ProviderKind,
   type Resume,
@@ -41,6 +44,7 @@ import {
   refineAccomplishment,
   saveAiSettings,
   setProviderApiKey,
+  suggestBulletCuts,
   tailorExperienceRole,
   type CopilotStatus,
   type ProviderCredentialStatus,
@@ -69,6 +73,12 @@ type SkillGroupsSuggestion = {
 };
 type RoleSuggestion = {
   value: RoleTailorProposal;
+  source: string;
+  selection: boolean[];
+};
+type CutSuggestions = {
+  value: CutProposal;
+  resume: Resume;
   source: string;
   selection: boolean[];
 };
@@ -111,6 +121,7 @@ export function useStudioAiWorkflows({
   report: (error: unknown) => void;
 }) {
   const requestSeq = useRef(0);
+  const resumeSwitches = useRef(0);
   const [aiSettings, setAiSettings] = useState<AiSettings>(() =>
     defaultAiSettings(),
   );
@@ -137,6 +148,10 @@ export function useStudioAiWorkflows({
   const [skillGroupsSuggestion, setSkillGroupsSuggestion] =
     useState<SkillGroupsSuggestion | null>(null);
   const [roleSuggestion, setRoleSuggestion] = useState<RoleSuggestion | null>(
+    null,
+  );
+  const [cutTarget, setCutTarget] = useState<PageTarget>(2);
+  const [cutSuggestions, setCutSuggestions] = useState<CutSuggestions | null>(
     null,
   );
   const [aprTarget, setAprTarget] = useState<AprTarget | null>(null);
@@ -166,11 +181,14 @@ export function useStudioAiWorkflows({
   }
 
   function resetAiTransientForResumeSwitch(clearAprFull = true) {
+    resumeSwitches.current += 1;
     setSuggestion(null);
     setSummarySuggestion(null);
     setSkillGroupsSuggestion(null);
     setSkillGroupsConsent(false);
     setRoleSuggestion(null);
+    setCutSuggestions(null);
+    setCutTarget(2);
     setConsent(false);
     if (clearAprFull) {
       resetApr();
@@ -361,6 +379,7 @@ export function useStudioAiWorkflows({
   const cancelActiveRequest = useCallback(async () => {
     requestSeq.current += 1;
     setBusy(null);
+    setConsent(false);
     await cancelAiRequest();
     setNotice({
       kind: "success",
@@ -600,6 +619,60 @@ export function useStudioAiWorkflows({
         setConsent(false);
       }
     }
+  }
+
+  async function suggestCuts() {
+    if (!resume) return;
+    requestSeq.current += 1;
+    const seq = requestSeq.current;
+    const source = resumeSnapshot;
+    const switches = resumeSwitches.current;
+    // Leaving the resume discards its request, even if the person comes back to it.
+    const isCurrent = () =>
+      requestSeq.current === seq && resumeSwitches.current === switches;
+    setBusy("cuts");
+    setCutSuggestions(null);
+    try {
+      const value = await suggestBulletCuts(
+        resume,
+        consent,
+        tailorInstructions.trim() || undefined,
+      );
+      if (!isCurrent()) return;
+      setCutSuggestions({
+        value,
+        resume,
+        source,
+        selection: selectCutsForPages(resume, value.cuts, cutTarget),
+      });
+      setNotice({
+        kind: "success",
+        text: "Cut suggestions are ready to review. Your resume has not been changed.",
+      });
+    } catch (error) {
+      if (isCurrent()) handleAiError(error);
+    } finally {
+      if (requestSeq.current === seq) {
+        setBusy(null);
+        setConsent(false);
+      }
+    }
+  }
+
+  function changeCutTarget(target: PageTarget) {
+    setCutTarget(target);
+    setCutSuggestions((current) =>
+      current
+        ? {
+            ...current,
+            selection: selectCutsForPages(
+              current.resume,
+              current.value.cuts,
+              target,
+            ),
+          }
+        : null,
+    );
   }
 
   function applyRoleProposal() {
@@ -890,6 +963,11 @@ export function useStudioAiWorkflows({
     applySkillGroupsSuggestion,
     roleSuggestion,
     setRoleSuggestion,
+    cutTarget,
+    changeCutTarget,
+    cutSuggestions,
+    setCutSuggestions,
+    suggestCuts,
     aprTarget,
     aprConsent,
     setAprConsent,

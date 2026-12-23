@@ -18,6 +18,7 @@ import {
   type AprAnalysis,
   type AprRefinement,
   type AprTarget,
+  type PageTarget,
   type ProposalSelection,
   type ProviderKind,
   type Resume,
@@ -30,6 +31,10 @@ import {
   type ProviderCredentialStatus,
 } from "../platform";
 import { AprCoachingSection } from "./copilot/AprCoachingSection";
+import {
+  CutSuggestionsSection,
+  type CutReview,
+} from "./copilot/CutSuggestionsSection";
 import { KeywordTriageCard } from "./copilot/KeywordTriageCard";
 import type { AiBusyKind } from "./copilot/ProposalPrimitives";
 import { ProviderConnectionCard } from "./copilot/ProviderConnectionCard";
@@ -72,6 +77,14 @@ export function CopilotPanel({
   roleStale,
   onApplyRoleProposal,
   onDiscardRoleProposal,
+  cutTarget = 2,
+  onChangeCutTarget,
+  onSuggestCuts,
+  cutReview = null,
+  cutsStale = false,
+  onChangeCutSelection,
+  onCreateTrimmedCopy,
+  onDiscardCuts,
   proposal,
   proposalSelection,
   onChangeProposalSelection,
@@ -130,6 +143,14 @@ export function CopilotPanel({
   roleStale?: boolean;
   onApplyRoleProposal?: () => void;
   onDiscardRoleProposal?: () => void;
+  cutTarget?: PageTarget;
+  onChangeCutTarget: (target: PageTarget) => void;
+  onSuggestCuts: () => void;
+  cutReview?: CutReview | null;
+  cutsStale?: boolean;
+  onChangeCutSelection: (selection: boolean[]) => void;
+  onCreateTrimmedCopy: () => void;
+  onDiscardCuts: () => void;
   proposal: AiProposal | null;
   proposalSelection: ProposalSelection | null;
   onChangeProposalSelection: (next: ProposalSelection) => void;
@@ -218,7 +239,9 @@ export function CopilotPanel({
     ? selectedRoleEntryId
     : (roleEntries[0]?.id ?? "");
 
-  const hasTailorDraft = Boolean(proposal || summaryOptions || roleProposal);
+  const hasTailorDraft = Boolean(
+    proposal || summaryOptions || roleProposal || cutReview,
+  );
   const hasAprDraft = Boolean(aprTarget || aprAnalysis || aprRefinement);
 
   const handleFocusKeywordInApr = (term: string) => {
@@ -386,7 +409,7 @@ export function CopilotPanel({
                 rows={2}
                 maxLength={2_000}
                 placeholder="e.g. Make it less jargony for hiring managers and recruiters, focus on business impact…"
-                hint="Applies style, audience, or emphasis preferences to tailoring, summary angles, and single-role rewrites without inventing facts."
+                hint="Applies style, audience, or emphasis preferences to tailoring, summary angles, single-role rewrites, and cut suggestions without inventing facts."
               />
               <div
                 className="feedback-preset-row"
@@ -429,8 +452,8 @@ export function CopilotPanel({
             <ShieldCheck size={19} />
             <p>
               Your contact fields and personal URLs stay out of the prompt.
-              Summary, work history, projects, education, skills, headline, job
-              description
+              Summary, work history, projects, education, certifications,
+              skills, headline, job description
               {tailorInstructions.trim()
                 ? ", and your refinement feedback"
                 : ""}{" "}
@@ -445,7 +468,8 @@ export function CopilotPanel({
               disabled={
                 busy === "generate" ||
                 busy === "summaryOptions" ||
-                busy === "tailorRole"
+                busy === "tailorRole" ||
+                busy === "cuts"
               }
             />
             <span>
@@ -535,10 +559,26 @@ export function CopilotPanel({
             </div>
           )}
 
+          <CutSuggestionsSection
+            resume={resume}
+            busy={busy}
+            providerReady={providerReady}
+            consent={consent}
+            target={cutTarget}
+            onChangeTarget={onChangeCutTarget}
+            onSuggest={onSuggestCuts}
+            review={cutReview}
+            stale={cutsStale}
+            onChangeSelection={onChangeCutSelection}
+            onCreateCopy={onCreateTrimmedCopy}
+            onDiscard={onDiscardCuts}
+          />
+
           <p className="fine-print center">
             {busy === "generate" ||
             busy === "summaryOptions" ||
-            busy === "tailorRole"
+            busy === "tailorRole" ||
+            busy === "cuts"
               ? "This can take up to 3 minutes. No changes are applied automatically."
               : "No invented experience. No automatic edits. You're in control."}
           </p>

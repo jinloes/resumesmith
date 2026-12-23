@@ -36,6 +36,7 @@ export function StudioEditPane({
   onSetTab,
   onChangeResume,
   onAddResume,
+  onCreateTrimmedCopy,
   onTriggerResumeImport,
   onUpdateWorkspace,
   onSetNotice,
@@ -51,6 +52,7 @@ export function StudioEditPane({
   onSetTab: (tab: StudioTab) => void;
   onChangeResume: (next: Resume, meta?: ChangeMeta) => void;
   onAddResume: (next?: Resume) => void;
+  onCreateTrimmedCopy: () => void;
   onTriggerResumeImport: () => void;
   onUpdateWorkspace: (
     next: Workspace | ((current: Workspace) => Workspace),
@@ -64,6 +66,7 @@ export function StudioEditPane({
     ai.busy === "summaryOptions" ||
     ai.busy === "skillGroups" ||
     ai.busy === "tailorRole" ||
+    ai.busy === "cuts" ||
     ai.busy === "analyze" ||
     ai.busy === "refine" ||
     ai.busy === "login";
@@ -223,6 +226,7 @@ export function StudioEditPane({
                 ai.busy === "summaryOptions" ||
                 ai.busy === "skillGroups" ||
                 ai.busy === "tailorRole" ||
+                ai.busy === "cuts" ||
                 ai.busy === "analyze" ||
                 ai.busy === "refine"
               }
@@ -276,6 +280,21 @@ export function StudioEditPane({
                 }
                 onApplyRoleProposal={ai.applyRoleProposal}
                 onDiscardRoleProposal={() => ai.setRoleSuggestion(null)}
+                cutTarget={ai.cutTarget}
+                onChangeCutTarget={ai.changeCutTarget}
+                onSuggestCuts={() => void ai.suggestCuts()}
+                cutReview={ai.cutSuggestions}
+                cutsStale={
+                  ai.cutSuggestions !== null &&
+                  ai.cutSuggestions.source !== resumeSnapshot
+                }
+                onChangeCutSelection={(selection) =>
+                  ai.setCutSuggestions((current) =>
+                    current ? { ...current, selection } : null,
+                  )
+                }
+                onCreateTrimmedCopy={onCreateTrimmedCopy}
+                onDiscardCuts={() => ai.setCutSuggestions(null)}
                 proposal={ai.suggestion?.value ?? null}
                 proposalSelection={ai.suggestion?.selection ?? null}
                 onChangeProposalSelection={(selection) =>

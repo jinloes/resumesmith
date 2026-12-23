@@ -71,6 +71,8 @@ pub(crate) const MAX_BULLET_BYTES: usize = 2_000;
 pub(crate) const MAX_PROPOSAL_NOTES: usize = 20;
 pub(crate) const MAX_APR_QUESTIONS: usize = 5;
 pub(crate) const MAX_SUMMARY_OPTIONS: usize = 3;
+pub(crate) const MAX_CUT_SUGGESTIONS: usize = 60;
+pub(crate) const MAX_CUT_REASON_CHARS: usize = 200;
 pub(crate) const MAX_IMPORT_LINES: usize = 600;
 pub(crate) const MAX_IMPORT_PROMPT_BYTES: usize = 60_000;
 pub(crate) const SECTION_COUNT: usize = 7;
@@ -453,6 +455,44 @@ pub(crate) struct RoleTailorRawResponse {
     pub(crate) entry_id: String,
     pub(crate) bullets: Vec<String>,
     pub(crate) notes: Vec<String>,
+}
+
+/// One highlight the AI would remove. `section` is needed because an experience entry and a
+/// project may share an ID.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CutSuggestion {
+    pub section: SectionKey,
+    pub entry_id: String,
+    pub bullet_index: usize,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CutProposal {
+    pub cuts: Vec<CutSuggestion>,
+}
+
+/// Where a short prompt key such as `e1.3` points in the resume.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HighlightPosition {
+    pub(crate) section: SectionKey,
+    pub(crate) entry_id: String,
+    pub(crate) bullet_index: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CutRawSuggestion {
+    pub(crate) key: String,
+    pub(crate) reason: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CutsRawResponse {
+    pub(crate) cuts: Vec<CutRawSuggestion>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

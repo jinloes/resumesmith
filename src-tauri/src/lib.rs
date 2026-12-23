@@ -380,6 +380,26 @@ async fn tailor_experience_role(
 }
 
 #[tauri::command]
+async fn suggest_bullet_cuts(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    resume: Resume,
+    custom_instructions: Option<String>,
+    consent: bool,
+) -> CommandResult<CutProposal> {
+    ensure_consent(consent)?;
+    validate_resume(&resume)?;
+    let generation_lock = state.generation_lock.clone();
+    let _guard = generation_lock.lock().await;
+    let (cancel, _cancel_guard) = begin_cancellable_ai_run(&state.active_cancel)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        suggest_bullet_cuts_with_provider(&app, &resume, custom_instructions.as_deref(), &cancel)
+    })
+    .await
+    .map_err(|error| format!("Bullet cuts worker failed: {error}"))?
+}
+
+#[tauri::command]
 async fn structure_imported_resume(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -596,6 +616,7 @@ pub fn run() {
             generate_summary_options,
             generate_skill_groups,
             tailor_experience_role,
+            suggest_bullet_cuts,
             structure_imported_resume,
             analyze_accomplishment,
             refine_accomplishment,
