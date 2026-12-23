@@ -34,6 +34,7 @@ import {
   skipJobKeyword,
   syncResumeToCareerLibrary,
   validateProposal,
+  validateRoleTailorProposal,
   validateSkillGroupsProposal,
   validateAprAnalysis,
   validateAprQuestionAnswers,
@@ -138,13 +139,73 @@ describe("workspace validation", () => {
 });
 
 describe("AI proposals", () => {
+  it("rejects rewrites that add, merge, or drop highlights", () => {
+    const resume = exampleResume();
+    const [first, ...others] = resume.experience;
+    const respond = (bullets: string[]) => ({
+      summary: resume.summary,
+      experience: [
+        { id: first.id, bullets },
+        ...others.map(({ id, bullets: kept }) => ({ id, bullets: kept })),
+      ],
+      projects: [],
+      notes: [],
+    });
+    const role = (bullets: string[]) => ({
+      entryId: first.id,
+      bullets,
+      notes: [],
+    });
+    const same = first.bullets.map((bullet) => `Edited: ${bullet}`);
+    expect(() => validateProposal(respond(same), resume)).not.toThrow();
+    expect(() =>
+      validateRoleTailorProposal(role(same), resume, first.id),
+    ).not.toThrow();
+    for (const bullets of [same.slice(1), [...same, "Extra."]]) {
+      expect(() => validateProposal(respond(bullets), resume)).toThrow(
+        /number of highlights/,
+      );
+      expect(() =>
+        validateRoleTailorProposal(role(bullets), resume, first.id),
+      ).toThrow(/number of highlights/);
+    }
+
+    const project = {
+      id: "project-1",
+      name: "Studio",
+      subtitle: "",
+      url: "",
+      startDate: "",
+      endDate: "",
+      bullets: ["Shipped exports.", "Added imports."],
+    };
+    const withProject = { ...resume, projects: [project] };
+    const merged = ["Shipped exports and imports."];
+    expect(() =>
+      validateProposal(
+        {
+          ...respond(first.bullets),
+          projects: [{ id: project.id, bullets: merged }],
+        },
+        withProject,
+      ),
+    ).toThrow(/number of highlights/);
+    expect(() =>
+      validateRoleTailorProposal(
+        { entryId: project.id, bullets: merged, notes: [] },
+        withProject,
+        project.id,
+      ),
+    ).toThrow(/number of highlights/);
+  });
+
   it("applies only summary and matched highlights, preserving facts and order", () => {
     const resume = exampleResume();
     const proposal = {
       summary: "A clearer, factual summary.",
       experience: [...resume.experience].reverse().map((entry) => ({
         id: entry.id,
-        bullets: [`Rewritten ${entry.role}`],
+        bullets: entry.bullets.map((_, i) => `Rewritten ${entry.role} ${i}`),
       })),
       notes: ["Review this text."],
     };
@@ -153,9 +214,11 @@ describe("AI proposals", () => {
     expect(updated.skills).toEqual(resume.skills);
     expect(updated.education).toEqual(resume.education);
     expect(updated.experience[0].company).toEqual(resume.experience[0].company);
-    expect(updated.experience[0].bullets).toEqual([
-      `Rewritten ${resume.experience[0].role}`,
-    ]);
+    expect(updated.experience[0].bullets).toEqual(
+      resume.experience[0].bullets.map(
+        (_, i) => `Rewritten ${resume.experience[0].role} ${i}`,
+      ),
+    );
     expect(resume.summary).not.toEqual(updated.summary);
   });
 
@@ -361,7 +424,7 @@ describe("AI proposals", () => {
     const resume = exampleResume();
     const entries = resume.experience.map((entry) => ({
       id: entry.id,
-      bullets: [],
+      bullets: entry.bullets,
     }));
     expect(() =>
       validateProposal({ summary: "", experience: [], notes: [] }, resume),

@@ -212,7 +212,6 @@ fn execute_http_provider_prompt(
             let url = format!("{base}/chat/completions");
             let mut request = client.post(&url).timeout(timeout).json(&json!({
                 "model": model,
-                "temperature": 0.2,
                 "messages": [
                     { "role": "system", "content": system_msg },
                     { "role": "user", "content": prompt }
@@ -269,7 +268,6 @@ fn execute_http_provider_prompt(
                 .json(&json!({
                     "model": model,
                     "max_tokens": 4096,
-                    "temperature": 0.2,
                     "system": system_msg,
                     "messages": [
                         { "role": "user", "content": prompt }
@@ -330,7 +328,6 @@ fn execute_http_provider_prompt(
                         }
                     ],
                     "generationConfig": {
-                        "temperature": 0.2,
                         "responseMimeType": "application/json"
                     }
                 }))

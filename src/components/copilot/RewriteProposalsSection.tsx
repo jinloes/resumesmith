@@ -138,6 +138,9 @@ export function RewriteProposalsSection({
               options before applying.
             </p>
           )}
+          {summaryOptions.verificationWarning && (
+            <p className="inline-error">{summaryOptions.verificationWarning}</p>
+          )}
           <div className="summary-options-list">
             {summaryOptions.options.map((opt, idx) => (
               <div className="summary-option-item" key={idx}>
@@ -153,6 +156,12 @@ export function RewriteProposalsSection({
                   </button>
                 </div>
                 <p className="proposal-text">{opt.summary}</p>
+                <GroundingBadge
+                  item={findGroundingItem(
+                    summaryOptions.verification,
+                    `option:${idx}`,
+                  )}
+                />
               </div>
             ))}
           </div>

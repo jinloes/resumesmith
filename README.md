@@ -103,9 +103,9 @@ provider:
 - **Local Ollama / OpenAI-compatible** endpoints (such as `http://127.0.0.1:11434/v1`).
 
 You can also enable **2-model factual verification** to have a second model
-audit proposed bullets against your current resume (`Supported`, `Inferred`, or
-`Unsupported`), and cancel any in-flight AI request immediately without losing
-unsaved edits.
+audit proposed bullets and summaries against your current resume, never the job
+description (`Supported`, `Inferred`, or `Unsupported`), and cancel any in-flight
+AI request immediately without losing unsaved edits.
 
 ResumeSmith uses a separate, app-specific Copilot configuration directory, so sign
 in through ResumeSmith even if you already use Copilot for development. It does not

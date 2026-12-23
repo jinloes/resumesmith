@@ -112,6 +112,8 @@ export const summaryOptionSchema = z.strictObject({
 
 export const summaryOptionsProposalSchema = z.strictObject({
   options: z.array(summaryOptionSchema).min(1).max(3),
+  verification: groundingReportSchema.optional(),
+  verificationWarning: z.string().max(1_000).optional(),
 });
 
 export const proposedSkillGroupSchema = z.strictObject({
@@ -334,6 +336,15 @@ export type ProposalSelection = {
   projectBullets: Record<string, boolean[]>;
 };
 
+/** Review pairs each rewrite with the original at the same position, so counts must match. */
+function requireSameBulletCount(returned: string[], source: string[]): void {
+  if (returned.length !== source.length) {
+    throw new Error(
+      "AI changed the number of highlights in a role or project. Nothing has been changed; try again.",
+    );
+  }
+}
+
 export function validateProposal(value: unknown, resume: Resume): AiProposal {
   const proposal = proposalSchema.parse(value);
   const expIds = proposal.experience.map((entry) => entry.id);
@@ -357,6 +368,15 @@ export function validateProposal(value: unknown, resume: Resume): AiProposal {
       throw new Error(
         "Copilot returned mismatched project entries. Nothing has been changed.",
       );
+    }
+  }
+  for (const [returned, sources] of [
+    [proposal.experience, resume.experience],
+    [proposalProjects, resume.projects],
+  ] as const) {
+    for (const entry of returned) {
+      const source = sources.find((item) => item.id === entry.id);
+      if (source) requireSameBulletCount(entry.bullets, source.bullets);
     }
   }
   return proposal;
@@ -451,14 +471,15 @@ export function validateRoleTailorProposal(
   expectedEntryId: string,
 ): RoleTailorProposal {
   const proposal = roleTailorProposalSchema.parse(value);
-  const exists =
-    resume.experience.some((e) => e.id === expectedEntryId) ||
-    resume.projects.some((p) => p.id === expectedEntryId);
-  if (!exists || proposal.entryId !== expectedEntryId) {
+  const source =
+    resume.experience.find((e) => e.id === expectedEntryId) ??
+    resume.projects.find((p) => p.id === expectedEntryId);
+  if (!source || proposal.entryId !== expectedEntryId) {
     throw new Error(
       "AI returned a role proposal for a different entry. Nothing has been changed.",
     );
   }
+  requireSameBulletCount(proposal.bullets, source.bullets);
   return proposal;
 }
 

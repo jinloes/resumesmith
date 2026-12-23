@@ -200,7 +200,7 @@ describe("resume studio", () => {
       summary: "A reviewed, stronger summary.",
       experience: original.experience.map((entry) => ({
         id: entry.id,
-        bullets: ["A truthful improvement."],
+        bullets: entry.bullets.map(() => "A truthful improvement."),
       })),
       notes: ["Check every claim."],
     };
@@ -943,6 +943,18 @@ describe("resume studio", () => {
         { label: "Systems-focused", summary: "Design systems architect." },
         { label: "Leadership-focused", summary: "Cross-functional mentor." },
       ],
+      verification: {
+        provider: "copilot",
+        model: "gpt-6.1-terra",
+        items: [
+          {
+            key: "option:1",
+            status: "unsupported",
+            note: "No architect title in the resume.",
+          },
+        ],
+      },
+      verificationWarning: "Two summary angles could not be checked.",
     });
     fireEvent.click(
       screen.getByRole("checkbox", {
@@ -952,10 +964,40 @@ describe("resume studio", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Suggest 3 summary angles" }),
     );
-    await screen.findByRole("region", { name: "Summary options" });
+    const summaryRegion = await screen.findByRole("region", {
+      name: "Summary options",
+    });
+    expect(summaryRegion).toHaveTextContent(
+      "Two summary angles could not be checked.",
+    );
+    const optionItems = summaryRegion.querySelectorAll(".summary-option-item");
+    expect(optionItems[1]).toHaveTextContent("Unsupported claim");
+    expect(optionItems[0].querySelector(".grounding-note")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: /Use summary/ })[0]);
     expect(screen.getByTestId("resume-preview")).toHaveTextContent(
       "Impact-driven design leader.",
+    );
+
+    // With the second-model check off, summaries show neither a badge nor a warning
+    vi.mocked(platform.generateSummaryOptions).mockResolvedValue({
+      options: [{ label: "Concise", summary: "Unchecked summary." }],
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /Send this content to OpenAI API/,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Suggest 3 summary angles" }),
+    );
+    const uncheckedRegion = await screen.findByRole("region", {
+      name: "Summary options",
+    });
+    expect(uncheckedRegion).toHaveTextContent("Unchecked summary.");
+    expect(uncheckedRegion.querySelector(".grounding-note")).toBeNull();
+    expect(uncheckedRegion.querySelector(".inline-error")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Discard summary options" }),
     );
 
     // Single-role tailoring with 2-model factual grounding badges

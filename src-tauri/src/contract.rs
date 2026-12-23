@@ -380,6 +380,16 @@ pub struct SummaryOption {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SummaryOptionsProposal {
     pub options: Vec<SummaryOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification: Option<GroundingReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification_warning: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SummaryOptionsRawResponse {
+    pub(crate) options: Vec<SummaryOption>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

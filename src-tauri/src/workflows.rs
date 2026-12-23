@@ -51,6 +51,12 @@ pub(crate) fn run_ai_prompt(
     }
 }
 
+/// Keeps the warning short: errors can quote verifier output, and the UI rejects long ones.
+pub(crate) fn grounding_failure_warning(error: &str) -> String {
+    let reason: String = error.chars().take(400).collect();
+    format!("Second-model grounding check could not run ({reason}); review claims manually.")
+}
+
 fn maybe_verify_grounding(
     app: &AppHandle,
     settings: &AiSettings,
@@ -94,12 +100,7 @@ fn maybe_verify_grounding(
             None,
         )),
         Err(error) if error == AI_CANCELLED_MESSAGE => Err(error),
-        Err(error) => Ok((
-            None,
-            Some(format!(
-                "Second-model grounding check could not run ({error}); review claims manually."
-            )),
-        )),
+        Err(error) => Ok((None, Some(grounding_failure_warning(&error)))),
     }
 }
 
@@ -125,6 +126,7 @@ pub(crate) fn generate_resume_with_provider(
         resume.experience.iter().map(|entry| entry.id.as_str()),
         resume.projects.iter().map(|entry| entry.id.as_str()),
     )?;
+    ensure_proposal_keeps_bullet_counts(&proposal, resume)?;
 
     if settings.verifier_enabled {
         let mut candidates: Vec<(String, String)> = Vec::new();
@@ -167,7 +169,19 @@ pub(crate) fn generate_summary_options_with_provider(
         ReasoningEffort::Low,
         cancel,
     )?;
-    parse_summary_options_response(&output)
+    let mut proposal = parse_summary_options_response(&output)?;
+    if settings.verifier_enabled {
+        let (verification, warning) = maybe_verify_grounding(
+            app,
+            &settings,
+            &redacted_resume_facts_json(resume),
+            &summary_option_candidates(&proposal),
+            cancel,
+        )?;
+        proposal.verification = verification;
+        proposal.verification_warning = warning;
+    }
+    Ok(proposal)
 }
 
 pub(crate) fn generate_skill_groups_with_provider(
@@ -209,6 +223,7 @@ pub(crate) fn tailor_experience_role_with_provider(
         cancel,
     )?;
     let mut proposal = parse_role_tailor_response(&output, entry_id)?;
+    ensure_role_keeps_bullet_count(&proposal, resume)?;
     if settings.verifier_enabled {
         let candidates: Vec<(String, String)> = proposal
             .bullets

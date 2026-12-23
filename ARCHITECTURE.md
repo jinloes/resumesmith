@@ -160,7 +160,7 @@ browser behavior. Its desktop methods invoke:
 | `copilot_login`                    | React to Rust | App-specific Copilot web login completion                                                                                                     |
 | `cancel_ai_request`                | React to Rust | Immediate cancellation of in-flight CLI or HTTP AI work                                                                                       |
 | `generate_resume`                  | React to Rust | Validated whole-resume proposal (+ optional grounding)                                                                                        |
-| `generate_summary_options`         | React to Rust | Validated 3-angle summary proposal                                                                                                            |
+| `generate_summary_options`         | React to Rust | Validated 3-angle summary proposal (+ optional grounding)                                                                                     |
 | `generate_skill_groups`            | React to Rust | Validated ATS/recruiter skill groups, formatting suggestions, and relevance review                                                            |
 | `tailor_experience_role`           | React to Rust | Validated single-role/project bullet proposal                                                                                                 |
 | `analyze_accomplishment`           | React to Rust | Validated, transient APR review for one bullet                                                                                                |
@@ -413,7 +413,8 @@ search query + validated ATS slugs (no resume data sent)
 - **Job descriptions, resume text, APR questions, and user answers are untrusted
   prompt data.** They cannot alter system instructions.
 - **AI output is untrusted.** It cannot introduce fields or change factual
-  records; exact experience identity is required for whole-resume proposals,
+  records; exact entry identity and highlight counts are required for rewrite
+  proposals, and only the separate verifier step can supply grounding results,
   while APR output is rebound to and revalidated against the exact local bullet
   target and refinement answer snapshot.
 - **Filesystem choices belong to the user.** Exports use the native save dialog;

@@ -50,13 +50,18 @@ where
     let mut last_error = None;
     for candidate in candidates {
         match serde_json::from_str::<AiProposal>(&candidate) {
-            Ok(proposal) => {
+            Ok(mut proposal) => {
                 match validate_ai_proposal(
                     &proposal,
                     &expected_experience_ids,
                     &expected_project_ids,
                 ) {
-                    Ok(()) => return Ok(proposal),
+                    Ok(()) => {
+                        // Only the separate verifier step may fill these in.
+                        proposal.verification = None;
+                        proposal.verification_warning = None;
+                        return Ok(proposal);
+                    }
                     Err(error) => last_error = Some(error),
                 }
             }
@@ -161,6 +166,67 @@ pub(crate) fn validate_ai_proposal(
     Ok(())
 }
 
+fn ensure_same_bullet_count(returned: usize, source: usize) -> CommandResult<()> {
+    if returned == source {
+        Ok(())
+    } else {
+        Err(
+            "AI changed the number of highlights in a role or project. Nothing has been changed; try again."
+                .to_string(),
+        )
+    }
+}
+
+/// Review pairs each rewrite with the original at the same position, so counts must match.
+pub(crate) fn ensure_proposal_keeps_bullet_counts(
+    proposal: &AiProposal,
+    resume: &Resume,
+) -> CommandResult<()> {
+    for entry in &proposal.experience {
+        if let Some(source) = resume.experience.iter().find(|item| item.id == entry.id) {
+            ensure_same_bullet_count(entry.bullets.len(), source.bullets.len())?;
+        }
+    }
+    for entry in &proposal.projects {
+        if let Some(source) = resume.projects.iter().find(|item| item.id == entry.id) {
+            ensure_same_bullet_count(entry.bullets.len(), source.bullets.len())?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn ensure_role_keeps_bullet_count(
+    proposal: &RoleTailorProposal,
+    resume: &Resume,
+) -> CommandResult<()> {
+    let source = resume
+        .experience
+        .iter()
+        .map(|entry| (&entry.id, entry.bullets.len()))
+        .chain(
+            resume
+                .projects
+                .iter()
+                .map(|entry| (&entry.id, entry.bullets.len())),
+        )
+        .find(|(id, _)| **id == proposal.entry_id);
+    match source {
+        Some((_, count)) => ensure_same_bullet_count(proposal.bullets.len(), count),
+        None => Err("AI response returned a mismatched entryId".to_string()),
+    }
+}
+
+pub(crate) fn summary_option_candidates(
+    proposal: &SummaryOptionsProposal,
+) -> Vec<(String, String)> {
+    proposal
+        .options
+        .iter()
+        .enumerate()
+        .map(|(index, option)| (format!("option:{index}"), option.summary.clone()))
+        .collect()
+}
+
 fn json_candidates(output: &[u8]) -> CommandResult<Vec<String>> {
     if output.len() > MAX_GENERATION_OUTPUT_BYTES {
         return Err("AI response exceeds the 128 KB limit".to_string());
@@ -180,7 +246,7 @@ pub(crate) fn parse_summary_options_response(
 ) -> CommandResult<SummaryOptionsProposal> {
     let mut last_error = None;
     for candidate in json_candidates(output)? {
-        match serde_json::from_str::<SummaryOptionsProposal>(&candidate) {
+        match serde_json::from_str::<SummaryOptionsRawResponse>(&candidate) {
             Ok(proposal) => {
                 if proposal.options.is_empty() || proposal.options.len() > MAX_SUMMARY_OPTIONS {
                     last_error = Some(format!(
@@ -205,7 +271,11 @@ pub(crate) fn parse_summary_options_response(
                     }
                 }
                 if valid {
-                    return Ok(proposal);
+                    return Ok(SummaryOptionsProposal {
+                        options: proposal.options,
+                        verification: None,
+                        verification_warning: None,
+                    });
                 }
             }
             Err(error) => {

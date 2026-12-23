@@ -227,6 +227,29 @@ fn fake_copilot_malformed_response_is_rejected() {
     fs::remove_dir_all(directory).expect("cleanup");
 }
 
+fn read_http_request(stream: &mut std::net::TcpStream) -> String {
+    let mut request = Vec::new();
+    let mut chunk = [0_u8; 8192];
+    loop {
+        let text = String::from_utf8_lossy(&request).to_string();
+        if let Some((headers, body)) = text.split_once("\r\n\r\n") {
+            let expected = headers
+                .lines()
+                .filter_map(|line| line.split_once(':'))
+                .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+            if body.len() >= expected {
+                return text;
+            }
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => return text,
+            Ok(count) => request.extend_from_slice(&chunk[..count]),
+        }
+    }
+}
+
 fn spawn_single_response_http_server(body: &str) -> (String, thread::JoinHandle<String>) {
     use std::net::TcpListener;
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
@@ -237,9 +260,7 @@ fn spawn_single_response_http_server(body: &str) -> (String, thread::JoinHandle<
         stream
             .set_read_timeout(Some(Duration::from_secs(3)))
             .expect("set timeout");
-        let mut request_buf = [0_u8; 8192];
-        let read_len = stream.read(&mut request_buf).unwrap_or(0);
-        let request_text = String::from_utf8_lossy(&request_buf[..read_len]).to_string();
+        let request_text = read_http_request(&mut stream);
         let http_response = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             response_body.len(),
@@ -547,4 +568,38 @@ sleep 5
         ]
     );
     fs::remove_dir_all(directory).expect("cleanup");
+}
+
+#[test]
+fn http_providers_never_send_sampling_parameters() {
+    let chat = r#"{"choices":[{"message":{"content":"{}"}}]}"#;
+    let anthropic = r#"{"content":[{"type":"text","text":"{}"}]}"#;
+    let gemini = r#"{"candidates":[{"content":{"parts":[{"text":"{}"}]}}]}"#;
+    for (provider, model, response) in [
+        (ProviderKind::Openai, "gpt-4.1", chat),
+        (ProviderKind::Ollama, "llama3.3", chat),
+        (ProviderKind::Anthropic, "claude-sonnet-4-6", anthropic),
+        (ProviderKind::Gemini, "gemini-2.5-pro", gemini),
+    ] {
+        let (url, request) = spawn_single_response_http_server(response);
+        let endpoints = HttpEndpoints {
+            openai_base: url.clone(),
+            anthropic_base: url.clone(),
+            gemini_base: url.clone(),
+        };
+        run_http_provider_prompt(
+            provider,
+            model,
+            "unique-prompt-text",
+            Some("test-key"),
+            &url,
+            &endpoints,
+            Duration::from_secs(3),
+            MAX_GENERATION_OUTPUT_BYTES,
+        )
+        .expect("mock call");
+        let captured = request.join().expect("join server");
+        assert!(captured.contains("unique-prompt-text"), "{provider:?}");
+        assert!(!captured.contains("temperature"), "{provider:?}");
+    }
 }

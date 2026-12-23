@@ -1019,3 +1019,19 @@ fn job_shortlist_rejects_malformed_and_inconsistent_files() {
         assert!(serialize_valid_job_shortlist(&invalid).is_err());
     }
 }
+
+#[test]
+fn job_match_ai_prompt_includes_requirements_at_the_end_of_long_postings() {
+    let description = format!("{} Requires LAST-LINE-SKILL.", "About us. ".repeat(1_490));
+    assert!(description.len() > 14_000 && description.len() <= MAX_JOB_DESCRIPTION_TEXT_BYTES);
+    let candidates = vec![JobMatchAiCandidate {
+        job_id: "greenhouse:acme:1".to_string(),
+        title: "Staff Rust Engineer".to_string(),
+        company: "Acme".to_string(),
+        location: "Remote".to_string(),
+        description,
+    }];
+    let prompt =
+        build_job_match_ai_prompt(&sample_resume_for_jobs(), &candidates).expect("prompt builds");
+    assert!(prompt.contains("LAST-LINE-SKILL"));
+}
