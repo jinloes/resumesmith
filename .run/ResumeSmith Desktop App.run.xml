@@ -1,10 +1,11 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Native Clippy" type="js.build_tools.npm">
+  <configuration default="false" name="ResumeSmith Desktop App" type="js.build_tools.npm">
     <package-json value="$PROJECT_DIR$/package.json" />
     <command value="run" />
     <scripts>
-      <script value="clippy:rust" />
+      <script value="tauri" />
     </scripts>
+    <arguments value="dev" />
     <node-interpreter value="project" />
     <envs />
     <method v="2" />
