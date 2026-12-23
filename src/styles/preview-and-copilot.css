@@ -451,21 +451,17 @@
 .privacy-note {
   display: flex;
   gap: 9px;
-  color: #8a9d77;
+  color: var(--text-secondary);
   padding: 18px 0 15px;
 }
 .privacy-note p {
-  font-size: 9px;
-  line-height: 1.9;
-  color: #839475;
+  line-height: 1.7;
 }
 .consent-check {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 9px;
-  line-height: 1.9;
-  color: #768b65;
+  line-height: 1.7;
 }
 .consent-check input {
   width: 14px;
@@ -737,8 +733,8 @@
 }
 .privacy-note.apr-disclosure {
   align-items: flex-start;
-  font-size: 9px;
-  line-height: 1.9;
+  font-size: 11px;
+  line-height: 1.7;
 }
 .apr-analysis > .fine-print {
   margin: 10px 0 14px;

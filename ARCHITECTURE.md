@@ -209,9 +209,12 @@ to the workspace.
 
 AI is an opt-in editing aid, not an autonomous actor:
 
-1. The UI requires consent for each generation and clears it afterward. Active
-   requests can be cancelled immediately via `cancel_ai_request` (`AiCancelFlag`)
-   without blocking document navigation or tab switching.
+1. The UI requires consent for each generation and clears it afterward,
+   including after a cancel. When fact-checking is on, the consent text also names
+   the provider that runs it. Active requests can be cancelled immediately via
+   `cancel_ai_request` (`AiCancelFlag`) without blocking document navigation or
+   tab switching. Opening another resume discards a pending rewrite, summary,
+   role, skill-group, or cut answer; APR results stay visible but out of date.
 2. Rust validates the resume or import lines before constructing a prompt.
 3. Dedicated name, email, phone, location, website, GitHub, project/certification
    URLs, and resume title fields are omitted from prompt data.

@@ -64,8 +64,8 @@ first:
   or background uploads.
 - Treat the browser build as an explicitly labeled preview with independent
   browser-local storage and no desktop AI provider connection.
-- Require explicit consent for every AI request the app makes. Exclude dedicated
-  contact fields, treat all user and job-description text as untrusted, store cloud API
+- Require explicit consent for every AI request the app makes, naming every
+  provider that receives the content. Exclude dedicated contact fields, treat all user and job-description text as untrusted, store cloud API
   keys only in the OS credential manager (`keyring`), and require review before
   applying a proposal.
 - Never let AI invent work history, employers, dates, qualifications,

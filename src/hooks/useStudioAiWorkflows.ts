@@ -165,6 +165,21 @@ export function useStudioAiWorkflows({
   const [aprRefinement, setAprRefinement] =
     useState<AprRefinementSuggestion | null>(null);
 
+  const clearConsent = useCallback(() => {
+    setConsent(false);
+    setSkillGroupsConsent(false);
+    setAprConsent(false);
+    setAprRefinementConsent(false);
+  }, []);
+
+  // Consent covers only the providers it named, so a change of recipients voids it.
+  const recipients = `${aiSettings.primaryProvider}|${aiSettings.verifierEnabled ? aiSettings.verifierProvider : ""}`;
+  const [consentedRecipients, setConsentedRecipients] = useState(recipients);
+  if (recipients !== consentedRecipients) {
+    setConsentedRecipients(recipients);
+    clearConsent();
+  }
+
   function changeTailorInstructions(value: string) {
     setTailorInstructions(value);
     setConsent(false);
@@ -379,13 +394,13 @@ export function useStudioAiWorkflows({
   const cancelActiveRequest = useCallback(async () => {
     requestSeq.current += 1;
     setBusy(null);
-    setConsent(false);
+    clearConsent();
     await cancelAiRequest();
     setNotice({
       kind: "success",
       text: "AI request cancelled. Your resume has not been changed.",
     });
-  }, [setNotice]);
+  }, [clearConsent, setNotice]);
 
   async function login() {
     requestSeq.current += 1;
@@ -406,6 +421,24 @@ export function useStudioAiWorkflows({
     }
   }
 
+  function startRequest(kind: AiBusyKind) {
+    requestSeq.current += 1;
+    const seq = requestSeq.current;
+    const switches = resumeSwitches.current;
+    setBusy(kind);
+    const isLatest = () => requestSeq.current === seq;
+    return {
+      /** No newer request has started, and this one was not cancelled. */
+      isLatest,
+      /**
+       * Also requires staying on the same resume. Leaving discards the request,
+       * even if the person comes back. APR results are the exception: they stay
+       * visible after a switch, marked out of date.
+       */
+      isWanted: () => isLatest() && resumeSwitches.current === switches,
+    };
+  }
+
   async function generate() {
     if (!resume) return;
     if (!hasDraftFacts(resume)) {
@@ -416,10 +449,8 @@ export function useStudioAiWorkflows({
       );
       return;
     }
-    requestSeq.current += 1;
-    const seq = requestSeq.current;
     const source = resumeSnapshot;
-    setBusy("generate");
+    const request = startRequest("generate");
     setSuggestion(null);
     try {
       const raw = await generateResume(
@@ -427,7 +458,7 @@ export function useStudioAiWorkflows({
         consent,
         tailorInstructions.trim() || undefined,
       );
-      if (requestSeq.current !== seq) return;
+      if (!request.isWanted()) return;
       const value = validateProposal(raw, resume);
       setSuggestion({
         value,
@@ -439,9 +470,9 @@ export function useStudioAiWorkflows({
         text: "Your suggestions are ready to review. Your resume has not been changed.",
       });
     } catch (error) {
-      if (requestSeq.current === seq) handleAiError(error);
+      if (request.isWanted()) handleAiError(error);
     } finally {
-      if (requestSeq.current === seq) {
+      if (request.isLatest()) {
         setBusy(null);
         setConsent(false);
       }
@@ -458,10 +489,8 @@ export function useStudioAiWorkflows({
       );
       return;
     }
-    requestSeq.current += 1;
-    const seq = requestSeq.current;
     const source = resumeSnapshot;
-    setBusy("summaryOptions");
+    const request = startRequest("summaryOptions");
     setSummarySuggestion(null);
     try {
       const value = await generateSummaryOptions(
@@ -469,16 +498,16 @@ export function useStudioAiWorkflows({
         consent,
         tailorInstructions.trim() || undefined,
       );
-      if (requestSeq.current !== seq) return;
+      if (!request.isWanted()) return;
       setSummarySuggestion({ value, source });
       setNotice({
         kind: "success",
         text: "Three summary angles are ready to review. Your resume has not been changed.",
       });
     } catch (error) {
-      if (requestSeq.current === seq) handleAiError(error);
+      if (request.isWanted()) handleAiError(error);
     } finally {
-      if (requestSeq.current === seq) {
+      if (request.isLatest()) {
         setBusy(null);
         setConsent(false);
       }
@@ -530,11 +559,9 @@ export function useStudioAiWorkflows({
       );
       return;
     }
-    requestSeq.current += 1;
-    const seq = requestSeq.current;
     const resumeId = resume.id;
     const sourceSkillsKey = skillsListKey(resume.skills);
-    setBusy("skillGroups");
+    const request = startRequest("skillGroups");
     setSkillGroupsSuggestion(null);
     try {
       const value = await generateSkillGroups(
@@ -542,16 +569,16 @@ export function useStudioAiWorkflows({
         skillGroupsConsent,
         tailorInstructions.trim() || undefined,
       );
-      if (requestSeq.current !== seq) return;
+      if (!request.isWanted()) return;
       setSkillGroupsSuggestion({ value, resumeId, sourceSkillsKey });
       setNotice({
         kind: "success",
         text: "AI skill groups are ready to review. Your resume has not been changed.",
       });
     } catch (error) {
-      if (requestSeq.current === seq) handleAiError(error);
+      if (request.isWanted()) handleAiError(error);
     } finally {
-      if (requestSeq.current === seq) {
+      if (request.isLatest()) {
         setBusy(null);
         setSkillGroupsConsent(false);
       }
@@ -589,10 +616,8 @@ export function useStudioAiWorkflows({
 
   async function tailorRole(entryId: string) {
     if (!resume) return;
-    requestSeq.current += 1;
-    const seq = requestSeq.current;
     const source = resumeSnapshot;
-    setBusy("tailorRole");
+    const request = startRequest("tailorRole");
     setRoleSuggestion(null);
     try {
       const value = await tailorExperienceRole(
@@ -601,7 +626,7 @@ export function useStudioAiWorkflows({
         consent,
         tailorInstructions.trim() || undefined,
       );
-      if (requestSeq.current !== seq) return;
+      if (!request.isWanted()) return;
       setRoleSuggestion({
         value,
         source,
@@ -612,9 +637,9 @@ export function useStudioAiWorkflows({
         text: "Role suggestions are ready to review. Your resume has not been changed.",
       });
     } catch (error) {
-      if (requestSeq.current === seq) handleAiError(error);
+      if (request.isWanted()) handleAiError(error);
     } finally {
-      if (requestSeq.current === seq) {
+      if (request.isLatest()) {
         setBusy(null);
         setConsent(false);
       }
@@ -623,14 +648,8 @@ export function useStudioAiWorkflows({
 
   async function suggestCuts() {
     if (!resume) return;
-    requestSeq.current += 1;
-    const seq = requestSeq.current;
     const source = resumeSnapshot;
-    const switches = resumeSwitches.current;
-    // Leaving the resume discards its request, even if the person comes back to it.
-    const isCurrent = () =>
-      requestSeq.current === seq && resumeSwitches.current === switches;
-    setBusy("cuts");
+    const request = startRequest("cuts");
     setCutSuggestions(null);
     try {
       const value = await suggestBulletCuts(
@@ -638,7 +657,7 @@ export function useStudioAiWorkflows({
         consent,
         tailorInstructions.trim() || undefined,
       );
-      if (!isCurrent()) return;
+      if (!request.isWanted()) return;
       setCutSuggestions({
         value,
         resume,
@@ -650,9 +669,9 @@ export function useStudioAiWorkflows({
         text: "Cut suggestions are ready to review. Your resume has not been changed.",
       });
     } catch (error) {
-      if (isCurrent()) handleAiError(error);
+      if (request.isWanted()) handleAiError(error);
     } finally {
-      if (requestSeq.current === seq) {
+      if (request.isLatest()) {
         setBusy(null);
         setConsent(false);
       }
@@ -795,13 +814,11 @@ export function useStudioAiWorkflows({
       );
       return;
     }
-    requestSeq.current += 1;
-    const seq = requestSeq.current;
-    setBusy("analyze");
+    const request = startRequest("analyze");
     setAprSuggestion(null);
     try {
       const value = await analyzeAccomplishment(aprTarget, aprConsent);
-      if (requestSeq.current !== seq) return;
+      if (!request.isLatest()) return;
       setAprSuggestion({ value, source: aprTarget });
       setAprAnswers(value.questions.map(() => ""));
       setAprRefinementConsent(false);
@@ -811,9 +828,9 @@ export function useStudioAiWorkflows({
         text: "Your APR analysis is ready to review. Your resume has not been changed.",
       });
     } catch (error) {
-      if (requestSeq.current === seq) handleAiError(error);
+      if (request.isLatest()) handleAiError(error);
     } finally {
-      if (requestSeq.current === seq) {
+      if (request.isLatest()) {
         setBusy(null);
         setAprConsent(false);
       }
@@ -844,9 +861,7 @@ export function useStudioAiWorkflows({
     }
     const currentRewrite =
       aprRefinement?.value.rewrite ?? aprSuggestion.value.rewrite;
-    requestSeq.current += 1;
-    const seq = requestSeq.current;
-    setBusy("refine");
+    const request = startRequest("refine");
     try {
       const value = await refineAccomplishment(
         aprSuggestion.source,
@@ -856,7 +871,7 @@ export function useStudioAiWorkflows({
         trimmedFeedback || undefined,
         currentRewrite,
       );
-      if (requestSeq.current !== seq) return;
+      if (!request.isLatest()) return;
       setAprRefinement({
         value,
         source: aprSuggestion.source,
@@ -868,9 +883,9 @@ export function useStudioAiWorkflows({
         text: "Your refined rewrite is ready to review. Your resume has not been changed.",
       });
     } catch (error) {
-      if (requestSeq.current === seq) handleAiError(error);
+      if (request.isLatest()) handleAiError(error);
     } finally {
-      if (requestSeq.current === seq) {
+      if (request.isLatest()) {
         setBusy(null);
         setAprRefinementConsent(false);
       }

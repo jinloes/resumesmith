@@ -2436,3 +2436,351 @@ describe("cut suggestions", () => {
     expect(check?.detail).toMatch(/desktop app, Tailor & Coach can suggest/);
   });
 });
+
+describe("AI request consent and late answers", () => {
+  let first: Resume;
+
+  beforeEach(() => {
+    first = { ...exampleResume(), title: "First resume" };
+    workspace.resumes = [first, { ...exampleResume(), title: "Second resume" }];
+    workspace.activeResumeId = first.id;
+  });
+
+  function deferred<T>() {
+    let resolve: (value: T) => void = () => undefined;
+    const promise = new Promise<T>((settle) => {
+      resolve = settle;
+    });
+    return { promise, resolve };
+  }
+  const openTab = async (name: string) =>
+    fireEvent.click(await screen.findByRole("tab", { name }));
+  const openFromLibrary = (title: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /My resumes/ }));
+    const card = screen
+      .getAllByRole("button", { name: new RegExp(title) })
+      .find((button) => button.classList.contains("library-card-open"));
+    fireEvent.click(card as HTMLElement);
+  };
+  const ready = () =>
+    waitFor(() =>
+      expect(screen.getByLabelText("Provider ready")).toBeInTheDocument(),
+    );
+
+  const actions = [
+    {
+      name: "whole-resume rewrite",
+      tab: "Tailor & Coach",
+      consent: /Send this content to/,
+      button: "Polish my resume",
+      region: "Copilot suggestions",
+      start: () => {
+        const request =
+          deferred<Awaited<ReturnType<typeof platform.generateResume>>>();
+        vi.mocked(platform.generateResume).mockReturnValue(request.promise);
+        return () =>
+          request.resolve({
+            summary: "Late summary.",
+            experience: first.experience.map(({ id, bullets }) => ({
+              id,
+              bullets,
+            })),
+            projects: [],
+            notes: [],
+          });
+      },
+    },
+    {
+      name: "summary angles",
+      tab: "Tailor & Coach",
+      consent: /Send this content to/,
+      button: "Suggest 3 summary angles",
+      region: "Summary options",
+      start: () => {
+        const request =
+          deferred<
+            Awaited<ReturnType<typeof platform.generateSummaryOptions>>
+          >();
+        vi.mocked(platform.generateSummaryOptions).mockReturnValue(
+          request.promise,
+        );
+        return () =>
+          request.resolve({
+            options: [{ label: "Concise", summary: "Late summary." }],
+          });
+      },
+    },
+    {
+      name: "role tailoring",
+      tab: "Tailor & Coach",
+      consent: /Send this content to/,
+      button: "Tailor role",
+      region: "Role suggestions",
+      start: () => {
+        const request =
+          deferred<Awaited<ReturnType<typeof platform.tailorExperienceRole>>>();
+        vi.mocked(platform.tailorExperienceRole).mockReturnValue(
+          request.promise,
+        );
+        return () =>
+          request.resolve({
+            entryId: first.experience[0].id,
+            bullets: first.experience[0].bullets,
+            notes: [],
+          });
+      },
+    },
+    {
+      name: "skill grouping",
+      tab: "Content",
+      consent: /Send my skills list/,
+      button: "Auto-group skills with AI",
+      region: "Proposed skill groups",
+      start: () => {
+        const request =
+          deferred<Awaited<ReturnType<typeof platform.generateSkillGroups>>>();
+        vi.mocked(platform.generateSkillGroups).mockReturnValue(
+          request.promise,
+        );
+        return () =>
+          request.resolve({
+            groups: [{ category: "Late group", items: [...first.skills] }],
+            formattingSuggestions: [],
+            relevanceFeedback: [],
+            notes: [],
+          });
+      },
+    },
+  ];
+
+  async function begin(action: (typeof actions)[number]) {
+    const answer = action.start();
+    render(<App />);
+    await openTab("Tailor & Coach");
+    await ready();
+    await openTab(action.tab);
+    fireEvent.click(screen.getByRole("checkbox", { name: action.consent }));
+    fireEvent.click(screen.getByRole("button", { name: action.button }));
+    await screen.findByRole("button", { name: "Cancel request" });
+    return answer;
+  }
+
+  it.each(actions)(
+    "drops a late $name answer after another resume is opened",
+    async (action) => {
+      const answer = await begin(action);
+      openFromLibrary("Second resume");
+      await openTab(action.tab);
+      await act(async () => answer());
+      expect(screen.queryByText(/ready to review/)).not.toBeInTheDocument();
+      openFromLibrary("First resume");
+      await openTab(action.tab);
+      expect(screen.queryByText(/Late summary|Late group/)).toBeNull();
+      expect(
+        screen.queryByRole("region", { name: action.region }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Cancel request" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(actions)(
+    "keeps a pending $name answer when the same resume is reopened",
+    async (action) => {
+      const answer = await begin(action);
+      openFromLibrary("First resume");
+      await act(async () => answer());
+      expect(screen.getByText(/ready to review/)).toBeVisible();
+    },
+  );
+
+  it.each(actions)("clears $name consent when cancelled", async (action) => {
+    await begin(action);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel request" }));
+    await screen.findByText(/AI request cancelled/);
+    expect(
+      screen.getByRole("checkbox", { name: action.consent }),
+    ).not.toBeChecked();
+    expect(screen.getByRole("button", { name: action.button })).toBeDisabled();
+  });
+
+  it("clears APR analysis and refinement consent when cancelled", async () => {
+    vi.mocked(platform.analyzeAccomplishment).mockReturnValueOnce(
+      new Promise(() => undefined),
+    );
+    render(<App />);
+    await openTab("Tailor & Coach");
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
+    selectFirstAprAccomplishment();
+    const consent = () =>
+      screen.getByRole("checkbox", { name: /Send this selected bullet/ });
+    const cancel = async () => {
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Cancel request" }),
+      );
+      await screen.findByText(/AI request cancelled/);
+    };
+    fireEvent.click(consent());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm APR analysis" }),
+    );
+    await cancel();
+    expect(consent()).not.toBeChecked();
+
+    vi.mocked(platform.analyzeAccomplishment).mockImplementation(
+      async (target) => ({
+        target,
+        action: { status: "clear", feedback: "Specific." },
+        project: { status: "clear", feedback: "Specific." },
+        result: { status: "missing", feedback: "Add one." },
+        questions: ["What changed?"],
+      }),
+    );
+    vi.mocked(platform.refineAccomplishment).mockReturnValue(
+      new Promise(() => undefined),
+    );
+    fireEvent.click(consent());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm APR analysis" }),
+    );
+    await screen.findByRole("region", { name: "APR analysis" });
+    fireEvent.change(screen.getByLabelText("Answer 1"), {
+      target: { value: "Fewer support tickets." },
+    });
+    const refineConsent = () =>
+      screen.getByRole("checkbox", { name: /Send these nonblank answers/ });
+    fireEvent.click(refineConsent());
+    fireEvent.click(screen.getByRole("button", { name: /Refine|refinement/ }));
+    await cancel();
+    expect(refineConsent()).not.toBeChecked();
+  });
+
+  it("names the fact-check provider wherever content is sent to it", async () => {
+    const status = await platform.aiProviderStatus();
+    vi.mocked(platform.aiProviderStatus).mockResolvedValue({
+      ...status,
+      settings: {
+        ...status.settings,
+        verifierEnabled: true,
+        verifierProvider: "gemini",
+        verifierModel: "gemini-2.5-pro",
+      },
+    });
+    render(<App />);
+    await openTab("Tailor & Coach");
+    await screen.findByRole("checkbox", {
+      name: /Send this content to GitHub Copilot CLI, and my resume facts to Google Gemini API/,
+    });
+    expect(
+      screen.getByText(/Google Gemini API also receives .* to fact-check/),
+    ).toHaveTextContent("Cut suggestions are not fact-checked");
+
+    fireEvent.click(screen.getByRole("button", { name: /APR Bullet Coach/ }));
+    selectFirstAprAccomplishment();
+    expect(
+      screen.getByRole("checkbox", {
+        name: /to GitHub Copilot CLI, and the role and bullet to Google Gemini API, for this APR request/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Google Gemini API also receives .* to fact-check/),
+    ).toBeVisible();
+
+    await openTab("Content");
+    expect(
+      screen.getByRole("checkbox", { name: /Send my skills list/ }),
+    ).toHaveAccessibleName(expect.not.stringContaining("Gemini"));
+  });
+
+  it.each([
+    {
+      change: "a fact-check provider is added",
+      edit: () =>
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "Second-model factual grounding check",
+          }),
+        ),
+    },
+    {
+      change: "the primary provider changes",
+      edit: () =>
+        fireEvent.change(screen.getByLabelText("Primary AI provider"), {
+          target: { value: "ollama" },
+        }),
+    },
+  ])("clears earlier consent when $change", async ({ edit }) => {
+    render(<App />);
+    await openTab("Tailor & Coach");
+    await ready();
+    const box = () =>
+      screen.getByRole("checkbox", { name: /Send this content to/ });
+    fireEvent.click(box());
+    expect(box()).toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: /Provider Setup/ }));
+    await act(async () => edit());
+    expect(platform.saveAiSettings).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /Role Tailoring/ }));
+    expect(box()).not.toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "Polish my resume" }),
+    ).toBeDisabled();
+  });
+
+  it("keeps a pending answer when a different resume is deleted", async () => {
+    // jsdom does not implement modal dialogs.
+    HTMLDialogElement.prototype.showModal ??= () => undefined;
+    const answer = await begin(actions[0]);
+    fireEvent.click(screen.getByRole("button", { name: /My resumes/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete Second resume" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete resume", hidden: true }),
+    );
+    await act(async () => answer());
+    expect(screen.getByText(/ready to review/)).toBeVisible();
+  });
+
+  it("says exactly what the fact-checker receives from an APR request", async () => {
+    const status = await platform.aiProviderStatus();
+    vi.mocked(platform.aiProviderStatus).mockResolvedValue({
+      ...status,
+      settings: {
+        ...status.settings,
+        verifierEnabled: true,
+        verifierProvider: "gemini",
+        verifierModel: "gemini-2.5-pro",
+      },
+    });
+    first.jobDescription = "Requires GraphQL and design systems expertise.";
+    render(<App />);
+    await openTab("Tailor & Coach");
+    fireEvent.click(
+      await screen.findByLabelText("Coach accomplishment for graphql"),
+    );
+    selectFirstAprAccomplishment();
+    expect(
+      await screen.findByText(
+        /Google Gemini API also receives the role, bullet, and AI rewrite/,
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("checkbox", {
+        name: /with target keyword “graphql”\) to GitHub Copilot CLI, and the role and bullet to Google Gemini API,/,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves fact-checking out of the consent text when it is off", async () => {
+    render(<App />);
+    await openTab("Tailor & Coach");
+    await screen.findByRole("checkbox", {
+      name: /Send this content to GitHub Copilot CLI for this request/,
+    });
+    expect(screen.queryByText(/also receives/)).not.toBeInTheDocument();
+  });
+});

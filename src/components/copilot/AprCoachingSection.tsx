@@ -30,6 +30,8 @@ export function AprCoachingSection({
   sectionRef,
   resume,
   activeProviderLabel,
+  factCheckLabel,
+  secondRecipient,
   providerReady,
   busy,
   missingKeywords,
@@ -58,6 +60,9 @@ export function AprCoachingSection({
   sectionRef: React.RefObject<HTMLElement | null>;
   resume: Resume;
   activeProviderLabel: string;
+  factCheckLabel: string | null;
+  /** Set only when fact-checking brings in a second provider. */
+  secondRecipient: string | null;
   providerReady: boolean;
   busy: AiBusyKind;
   missingKeywords: KeywordEntry[];
@@ -377,6 +382,8 @@ export function AprCoachingSection({
                 : `Only this bullet and the role “${aprTarget.role || "Untitled role"}”`}{" "}
               will be sent to {activeProviderLabel}. Resume IDs and the bullet
               position stay local.
+              {factCheckLabel &&
+                ` ${factCheckLabel} also receives the role, bullet, and AI rewrite, to fact-check it.`}
             </span>
           </p>
           <label className="consent-check">
@@ -391,7 +398,10 @@ export function AprCoachingSection({
               {aprTarget.focusKeyword
                 ? ` (with target keyword “${aprTarget.focusKeyword}”)`
                 : ""}{" "}
-              to {activeProviderLabel} for this APR request.
+              to {activeProviderLabel}
+              {secondRecipient &&
+                `, and the role and bullet to ${secondRecipient},`}{" "}
+              for this APR request.
             </span>
           </label>
           <button
@@ -615,6 +625,8 @@ export function AprCoachingSection({
                   : ""}
                 . Unanswered questions, resume IDs, APR rubric feedback, contact
                 details, and all other resume data stay local.
+                {factCheckLabel &&
+                  ` ${factCheckLabel} also receives the role, bullet, answers, and new rewrite, to fact-check it.`}
               </span>
             </p>
             <label className="consent-check">
@@ -629,8 +641,10 @@ export function AprCoachingSection({
               <span>
                 Send these nonblank answers
                 {aprFeedback.trim() ? " and refinement feedback" : ""} with the
-                selected role and bullet to {activeProviderLabel} for this
-                refinement request.
+                selected role and bullet to {activeProviderLabel}
+                {secondRecipient &&
+                  `, and the answers, role, and bullet to ${secondRecipient},`}{" "}
+                for this refinement request.
               </span>
             </label>
             <button

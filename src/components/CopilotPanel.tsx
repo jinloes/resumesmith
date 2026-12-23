@@ -202,6 +202,12 @@ export function CopilotPanel({
 
   const activeProvider = aiSettings.primaryProvider;
   const activeProviderLabel = PROVIDER_LABELS[activeProvider];
+  const factCheckLabel = aiSettings.verifierEnabled
+    ? PROVIDER_LABELS[aiSettings.verifierProvider]
+    : null;
+  /** Set only when fact-checking brings in a second provider. */
+  const secondRecipient =
+    factCheckLabel !== activeProviderLabel ? factCheckLabel : null;
   const activeProviderInfo = providerStates.find(
     (item) => item.provider === activeProvider,
   );
@@ -458,6 +464,8 @@ export function CopilotPanel({
                 ? ", and your refinement feedback"
                 : ""}{" "}
               are sent to {activeProviderLabel} only when you ask.
+              {factCheckLabel &&
+                ` ${factCheckLabel} also receives your resume facts and the AI's suggestions, to fact-check them. Cut suggestions are not fact-checked, so they go only to ${activeProviderLabel}.`}
             </p>
           </div>
           <label className="consent-check">
@@ -473,9 +481,11 @@ export function CopilotPanel({
               }
             />
             <span>
-              Send this content to {activeProviderLabel} for this request. I
-              understand this uses my configured provider account and is subject
-              to its data policies.
+              Send this content to {activeProviderLabel}
+              {secondRecipient &&
+                `, and my resume facts to ${secondRecipient},`}{" "}
+              for this request. I understand this uses my configured provider
+              account and is subject to its data policies.
             </span>
           </label>
           <button
@@ -612,6 +622,8 @@ export function CopilotPanel({
           sectionRef={aprSectionRef}
           resume={resume}
           activeProviderLabel={activeProviderLabel}
+          factCheckLabel={factCheckLabel}
+          secondRecipient={secondRecipient}
           providerReady={providerReady}
           busy={busy}
           missingKeywords={missingKeywords}

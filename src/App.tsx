@@ -389,6 +389,10 @@ function App() {
   });
 
   function selectResume(id: string) {
+    if (id === resume?.id) {
+      setView("studio");
+      return;
+    }
     update((current) => ({ ...current, activeResumeId: id }));
     setView("studio");
     ai.resetAiTransientForResumeSwitch(false);
@@ -399,17 +403,19 @@ function App() {
     if (!workspace || !deleteId) return;
     const remaining = workspace.resumes.filter((item) => item.id !== deleteId);
     if (!remaining.length) remaining.push(createResume());
+    const removesActive = workspace.activeResumeId === deleteId;
     update({
       ...workspace,
       resumes: remaining,
-      activeResumeId:
-        workspace.activeResumeId === deleteId
-          ? remaining[0].id
-          : workspace.activeResumeId,
+      activeResumeId: removesActive
+        ? remaining[0].id
+        : workspace.activeResumeId,
     });
     setDeleteId(null);
-    ai.resetAiTransientForResumeSwitch(true);
-    clearHistory();
+    if (removesActive) {
+      ai.resetAiTransientForResumeSwitch(true);
+      clearHistory();
+    }
   }
 
   if (!workspace || !resume) {
