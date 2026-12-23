@@ -9,7 +9,7 @@ clean PDF or Word document without a watermark.
 
 ## Start the desktop app
 
-Prerequisites: Node.js 22.12+ (24 LTS recommended), npm, Rust stable, and the
+Prerequisites: Node.js 22.22.2+ (24.15+ LTS recommended), npm, Rust stable, and the
 [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/).
 macOS needs Xcode Command Line Tools; Windows needs the MSVC build tools and
 WebView2; Linux needs WebKitGTK 4.1 and the other listed system packages.
@@ -47,7 +47,8 @@ desktop AI providers. It does not read your desktop workspace.
   navigation rail (`Ctrl/Cmd+\`), a resizable split-pane divider, persisted
   **light and dark studio themes** (while keeping the resume paper white),
   Editorial and Modern layouts, three accent colors, **A4 and US Letter** page
-  sizes, and **Compact / Standard / Spacious** density controls.
+  sizes, and **Compact / Standard / Spacious** density controls, and
+  **Small / Medium / Large** text (8–11 pt in the PDF).
 - Collapsible editor cards, interactive removable skill chips, bounded
   multi-step **Undo / Redo** (`Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`, including
   one-click recovery on deleted entries and AI rewrites), and local autosaving
@@ -79,7 +80,9 @@ desktop AI providers. It does not read your desktop workspace.
   transparent keyword/title/level-fit breakdowns, local Levels.fyi-style
   company ladder equivalents, optional per-request consented **AI level & query
   deduction** and **AI deep-fit analysis**, downloadable **Markdown (`.md`)
-  match reports**, and one-click handoff into **Tailor & Coach**.
+  match reports**, a persistent shortlist of up to 100 saved and pasted jobs,
+  and one-click handoff into **Tailor & Coach** as either a new tailored copy or
+  an undoable update to the selected resume.
 - Repository instructions for GitHub Copilot in `.github/copilot-instructions.md`.
 
 Start with your own details, **upload an existing PDF or DOCX resume**, or click
@@ -112,12 +115,12 @@ custom instructions, hooks, built-in MCP servers, and remote session sharing,
 and uses a neutral working directory instead of your projects. The subprocess
 retains your real OS home only so the CLI can use the system credential store;
 Copilot, GitHub CLI, cache, temporary, and working files remain redirected to
-ResumeSmith-owned directories. Whole-resume and APR requests are pinned to
-`claude-sonnet-5.5` with task-calibrated reasoning effort (`medium` for APR
-accomplishment analysis and `low` for answer-guided refinement and whole-resume
-rewrites). If that model is unavailable to the
-signed-in account or installed CLI, the request fails visibly instead of
-silently switching models. Responses use the CLI's JSON event stream so quoted
+ResumeSmith-owned directories. Requests use the
+model selected in **Provider Setup** (`claude-sonnet-5.5` by default) with
+task-calibrated reasoning effort (`medium` for APR accomplishment analysis and
+`low` for answer-guided refinement and whole-resume rewrites). If that model is
+unavailable to the signed-in account or installed CLI, the request fails visibly
+instead of silently switching models. Responses use the CLI's JSON event stream so quoted
 feedback remains valid structured data. ResumeSmith also accepts the CLI's
 commented JSON configuration format while preserving existing settings and
 enforcing its isolation controls.
@@ -189,7 +192,11 @@ showing an error. Refinement is unavailable in the browser preview.
   into your OS keychain via `scripts/set-resumesmith-local-config.sh`
   (macOS/Linux) or `scripts/Set-ResumeSmithLocalConfig.ps1` (Windows). Non-sensitive
   watchlist slugs and search filters are saved locally in
-  `resumesmith.job-finder.v1`. Optional AI deep-fit analysis requires fresh
+  `resumesmith.job-finder.v1`. Saved and pasted jobs are stored unencrypted in
+  `job-shortlist.json` beside `workspace.json` (or the
+  `resumesmith.job-shortlist.v1` localStorage key in the browser preview) and
+  are not included in workspace backups. Other search results are kept only
+  until the app closes. Optional AI deep-fit analysis requires fresh
   per-request consent and sends only redacted resume facts (omitting contact
   fields and URLs) plus up to 5 selected job descriptions to your configured AI
   provider.
@@ -231,11 +238,12 @@ Repository guides:
 - [`CODE_MAP.md`](CODE_MAP.md) maps files and common changes to their owning
   modules.
 
-Shared IntelliJ IDEA/RustRover run configurations are committed under `.run/`.
-Use **Browser Preview** for the isolated browser build, **Desktop App** for
-`tauri dev`, and the frontend, E2E, Rust test, build, and **Native Clippy**
-configurations for the matching checks below. The IDE must have Node.js support
-and Rust installed.
+Shared IntelliJ IDEA/RustRover run configurations are committed under `.run/`,
+prefixed with `ResumeSmith` so they stay identifiable in multi-project
+workspaces. Use **ResumeSmith Browser Preview** for the isolated browser build,
+**ResumeSmith Desktop App** for `tauri dev`, and the frontend, E2E, Rust test,
+build, and **ResumeSmith Native Clippy** configurations for the matching checks
+below. The IDE must have Node.js support and Rust installed.
 
 ```sh
 npm run check:fast   # quick typecheck + quiet unit & Rust tests while iterating

@@ -118,12 +118,13 @@ export function parseResumeLinesToDraft(
     /((?:https?:\/\/)?(?:www\.)?github\.com\/[^\s·|,]+)/i.exec(headerText);
   if (githubMatch) resume.basics.github = githubMatch[1].slice(0, 500);
 
+  // Without this, an address like me@example.com also yields "example.com".
+  const headerWithoutEmails = headerText.replace(/[^\s·|,]+@[^\s·|,]+/g, " ");
   const webCandidates =
-    headerText.match(
+    headerWithoutEmails.match(
       /(?:https?:\/\/[^\s·|,]+|(?:www\.)?linkedin\.com\/in\/[^\s·|,]+|in\/[a-zA-Z0-9_-]+|[a-zA-Z0-9-]+\.[a-zA-Z]{2,}(?:\/[^\s·|,]*)?)/gi,
     ) ?? [];
   for (const candidate of webCandidates) {
-    if (candidate.includes("@")) continue;
     if (/github\.com/i.test(candidate)) continue;
     resume.basics.website = candidate.slice(0, 500);
     break;
@@ -184,7 +185,12 @@ export function parseResumeLinesToDraft(
   resume.projects = parseProjectBlocks(buckets.projects);
   resume.education = parseEducationBlocks(buckets.education);
   resume.certifications = parseCertificationBlocks(buckets.certifications);
-  const parsedSkills = parseSkillsBlocks(buckets.skills);
+  const parsedSkills = parseSkillsBlocks(buckets.skills, {
+    pageWidthChars:
+      sourceFormat === "pdf"
+        ? Math.max(...lines.map((line) => line.length))
+        : null,
+  });
   resume.skills = parsedSkills.skills;
   resume.skillGroups = parsedSkills.skillGroups;
 

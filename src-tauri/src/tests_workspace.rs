@@ -91,6 +91,7 @@ pub(crate) fn sample_resume() -> Resume {
         accent: Accent::Teal,
         page_size: PageSize::A4,
         density: Density::Standard,
+        text_size: TextSize::Small,
     }
 }
 
@@ -156,6 +157,7 @@ fn loads_version_one_workspaces_created_before_the_github_field_existed() {
     assert!(workspace.resumes[0].basics.github.is_empty());
     assert_eq!(workspace.resumes[0].page_size, PageSize::A4);
     assert_eq!(workspace.resumes[0].density, Density::Standard);
+    assert_eq!(workspace.resumes[0].text_size, TextSize::Small);
     assert_eq!(workspace.resumes[0].section_order.len(), SECTION_COUNT);
     assert!(workspace.career_library.experiences.is_empty());
 

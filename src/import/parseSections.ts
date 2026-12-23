@@ -372,6 +372,8 @@ export function parseProjectBlocks(lines: string[]): Project[] {
   return projects.slice(0, 20);
 }
 
+const CITY_REGION = /^[\p{L}][\p{L} .'-]*,\s*[\p{L}][\p{L} .]*$/u;
+
 export function parseEducationBlocks(lines: string[]): Education[] {
   const items: Education[] = [];
   let current: Education | null = null;
@@ -406,6 +408,22 @@ export function parseEducationBlocks(lines: string[]): Education[] {
       : line;
 
     const parts = withoutYear.split(/\s*(?:\||·|—)\s*/).filter(Boolean);
+    if (
+      current?.school &&
+      !current.degree &&
+      parts.length === 2 &&
+      degreeCue.test(parts[0]) &&
+      !schoolCue.test(parts[0]) &&
+      CITY_REGION.test(parts[1]) &&
+      !schoolCue.test(parts[1])
+    ) {
+      // "B.S. in Computer Science · San Luis Obispo, CA" under its school line.
+      current.degree = parts[0];
+      current.location = parts[1];
+      if (graduation && !current.graduation) current.graduation = graduation;
+      flush();
+      continue;
+    }
     if (parts.length >= 2) {
       flush();
       const firstIsDegree =
@@ -492,16 +510,49 @@ export function parseCertificationBlocks(lines: string[]): Certification[] {
   return certs.slice(0, 20);
 }
 
-export function parseSkillsBlocks(lines: string[]): {
+/** Rejoins labeled skill lists ("Cloud: AWS, ...") that a PDF wrapped onto new lines. */
+function joinWrappedSkillLines(
+  lines: string[],
+  pageWidthChars: number,
+): string[] {
+  const joined: string[] = [];
+  let previous = "";
+  for (const line of lines) {
+    const last = joined.length - 1;
+    // Without a trailing comma, a line only wrapped if the next word had no room left.
+    const nextWord = line.trim().split(/\s+/)[0] ?? "";
+    const outOfRoom =
+      previous.length + 1 + nextWord.length >= pageWidthChars * 0.9;
+    const continues =
+      last >= 0 &&
+      joined[last].includes(":") &&
+      !line.includes(":") &&
+      !isBulletLine(line) &&
+      (previous.endsWith(",") || outOfRoom);
+    if (continues) joined[last] = `${joined[last]} ${line}`;
+    else joined.push(line);
+    previous = line.trim();
+  }
+  return joined;
+}
+
+export function parseSkillsBlocks(
+  lines: string[],
+  { pageWidthChars = null }: { pageWidthChars?: number | null } = {},
+): {
   skills: string[];
   skillGroups: SkillGroup[];
 } {
   const skills: string[] = [];
   const skillGroups: SkillGroup[] = [];
 
-  for (const raw of lines) {
-    const line = isBulletLine(raw) ? stripBulletPrefix(raw) : raw;
-    const colonMatch = /^([^:]{2,45}):\s*(.+)$/.exec(line);
+  const entries =
+    pageWidthChars === null
+      ? lines
+      : joinWrappedSkillLines(lines, pageWidthChars);
+  for (const line of entries) {
+    const text = isBulletLine(line) ? stripBulletPrefix(line) : line;
+    const colonMatch = /^([^:]{2,45}):\s*(.+)$/.exec(text);
     if (colonMatch) {
       const category = colonMatch[1].trim();
       const items = colonMatch[2]
@@ -526,7 +577,7 @@ export function parseSkillsBlocks(lines: string[]): {
       }
     }
 
-    const tokens = line
+    const tokens = text
       .split(/\s*(?:,|·|\||;|•)\s*/)
       .map((s) => s.trim().slice(0, 100))
       .filter(Boolean);

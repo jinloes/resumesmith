@@ -1,6 +1,13 @@
 use crate::{
-    contract::*, job_credentials::*, job_sources::*, prompts::*, responses::*,
-    storage::validate_export_request,
+    contract::*,
+    job_credentials::*,
+    job_sources::*,
+    prompts::*,
+    responses::*,
+    storage::{
+        load_job_shortlist_from_path, serialize_valid_job_shortlist, validate_export_request,
+        write_atomic,
+    },
 };
 use serde_json::json;
 use std::{
@@ -55,6 +62,7 @@ fn sample_resume_for_jobs() -> Resume {
         accent: Accent::Teal,
         page_size: PageSize::Letter,
         density: Density::Standard,
+        text_size: TextSize::Small,
     }
 }
 
@@ -940,4 +948,74 @@ fn amazon_and_workday_parsers_and_slug_validation_work() {
     assert_eq!(atl_jobs[0].source, JobSourceKind::Atlassian);
     assert!(atl_jobs[0].description.contains("Responsibilities"));
     assert!(matches_location_filter(&atl_jobs[0], "Mountain View, CA"));
+}
+
+fn shortlist_posting(id: &str, source: JobSourceKind) -> JobPosting {
+    JobPosting {
+        id: id.to_string(),
+        source,
+        source_label: "Greenhouse · Figma".to_string(),
+        title: "Product Designer".to_string(),
+        company: "Figma".to_string(),
+        location: "Remote".to_string(),
+        remote: true,
+        url: "https://boards.greenhouse.io/figma/jobs/1".to_string(),
+        published_at: "2026-04-01".to_string(),
+        description: "Design systems.".to_string(),
+        tags: vec![],
+    }
+}
+
+#[test]
+fn job_shortlist_round_trips_and_missing_file_is_empty() {
+    let path = crate::tests_workspace::test_directory("shortlist").join(JOB_SHORTLIST_FILE);
+    assert_eq!(load_job_shortlist_from_path(&path).expect("missing"), None);
+
+    let shortlist = JobShortlist {
+        version: JOB_SHORTLIST_VERSION,
+        postings: vec![
+            shortlist_posting("greenhouse:figma:1", JobSourceKind::Greenhouse),
+            shortlist_posting("manual:1", JobSourceKind::Manual),
+        ],
+        saved_ids: vec!["greenhouse:figma:1".to_string()],
+    };
+    let bytes = serialize_valid_job_shortlist(&shortlist).expect("serialize");
+    write_atomic(&path, &bytes).expect("write");
+    assert_eq!(
+        load_job_shortlist_from_path(&path).expect("load"),
+        Some(shortlist)
+    );
+}
+
+#[test]
+fn job_shortlist_rejects_malformed_and_inconsistent_files() {
+    let path = crate::tests_workspace::test_directory("shortlist-bad").join(JOB_SHORTLIST_FILE);
+    write_atomic(&path, b"{not json").expect("write");
+    assert!(load_job_shortlist_from_path(&path)
+        .expect_err("malformed")
+        .contains("malformed"));
+
+    let base = JobShortlist {
+        version: JOB_SHORTLIST_VERSION,
+        postings: vec![shortlist_posting("a", JobSourceKind::Greenhouse)],
+        saved_ids: vec!["a".to_string()],
+    };
+    let mut future = base.clone();
+    future.version = 2;
+    let mut orphan = base.clone();
+    orphan.saved_ids.push("missing".to_string());
+    let mut unsaved = base.clone();
+    unsaved.saved_ids.clear();
+    let mut duplicate = base.clone();
+    duplicate.postings.push(base.postings[0].clone());
+    let mut oversized = base.clone();
+    oversized.postings[0].description = "x".repeat(20_001);
+    let mut too_many = base.clone();
+    too_many.postings = (0..=MAX_SHORTLIST_JOBS)
+        .map(|index| shortlist_posting(&format!("manual:{index}"), JobSourceKind::Manual))
+        .collect();
+    too_many.saved_ids.clear();
+    for invalid in [future, orphan, unsaved, duplicate, oversized, too_many] {
+        assert!(serialize_valid_job_shortlist(&invalid).is_err());
+    }
 }

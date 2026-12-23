@@ -494,3 +494,54 @@ fn parse_ascii_digits(bytes: &[u8]) -> Option<u32> {
             .fold(0, |value, digit| value * 10 + u32::from(digit - b'0')),
     )
 }
+
+fn within_utf16(value: &str, max: usize) -> bool {
+    value.encode_utf16().count() <= max
+}
+
+/// Mirrors `jobShortlistSchema` in `src/model/jobs.ts`, including its UTF-16 length limits.
+pub(crate) fn validate_job_shortlist(shortlist: &JobShortlist) -> CommandResult<()> {
+    if shortlist.version != JOB_SHORTLIST_VERSION {
+        return Err(format!(
+            "Unsupported saved jobs version {}; expected {JOB_SHORTLIST_VERSION}",
+            shortlist.version
+        ));
+    }
+    if shortlist.postings.len() > MAX_SHORTLIST_JOBS {
+        return Err(format!(
+            "Saved jobs may contain at most {MAX_SHORTLIST_JOBS} postings"
+        ));
+    }
+    let saved: HashSet<&str> = shortlist.saved_ids.iter().map(String::as_str).collect();
+    let mut posting_ids = HashSet::new();
+    for posting in &shortlist.postings {
+        let valid = !posting.id.is_empty()
+            && within_utf16(&posting.id, 240)
+            && within_utf16(&posting.source_label, 200)
+            && !posting.title.is_empty()
+            && within_utf16(&posting.title, 240)
+            && within_utf16(&posting.company, 200)
+            && within_utf16(&posting.location, 200)
+            && within_utf16(&posting.url, 2_000)
+            && within_utf16(&posting.published_at, 60)
+            && within_utf16(&posting.description, 20_000)
+            && posting.tags.len() <= 24
+            && posting.tags.iter().all(|tag| within_utf16(tag, 80));
+        if !valid {
+            return Err("Saved jobs contain a posting outside the supported limits".to_string());
+        }
+        if !posting_ids.insert(posting.id.as_str()) {
+            return Err("Saved jobs contain duplicate ids".to_string());
+        }
+        if posting.source != JobSourceKind::Manual && !saved.contains(posting.id.as_str()) {
+            return Err("Saved jobs contain a search result that is not saved".to_string());
+        }
+    }
+    if saved.len() != shortlist.saved_ids.len() {
+        return Err("Saved jobs contain duplicate ids".to_string());
+    }
+    if saved.iter().any(|id| !posting_ids.contains(id)) {
+        return Err("Saved jobs reference a missing posting".to_string());
+    }
+    Ok(())
+}

@@ -355,6 +355,8 @@ export function rankJobsForResume(
     });
 }
 
+const MANUAL_COMPANY_FALLBACK = "Manual entry";
+
 export function createManualJobPosting(input: {
   title: string;
   company?: string;
@@ -370,7 +372,7 @@ export function createManualJobPosting(input: {
   if (!description) {
     throw new Error("Paste a job description before adding a posting.");
   }
-  const company = input.company?.trim() || "Manual entry";
+  const company = input.company?.trim() || MANUAL_COMPANY_FALLBACK;
   const location = input.location?.trim() || "Unspecified";
   const rawUrl = input.url?.trim() || "";
   const url = /^https?:\/\//i.test(rawUrl) ? rawUrl.slice(0, 500) : "";
@@ -381,15 +383,47 @@ export function createManualJobPosting(input: {
     id: `manual:${crypto.randomUUID().slice(0, 12)}`,
     source: "manual",
     sourceLabel: "Pasted JD",
-    title: title.slice(0, 240),
-    company: company.slice(0, 200),
-    location: location.slice(0, 200),
+    title: sliceText(title, 240),
+    company: sliceText(company, 200),
+    location: sliceText(location, 200),
     remote,
     url,
     publishedAt: new Date().toISOString().slice(0, 10),
-    description: description.slice(0, 16_000),
+    description: sliceText(description, 16_000),
     tags: [],
   };
+}
+
+/** Slices without leaving half an emoji, which the native JSON parser rejects. */
+function sliceText(text: string, end: number): string {
+  return text.slice(0, end).replace(/[\uD800-\uDBFF]$/, "");
+}
+
+function truncateToBytes(text: string, maxBytes: number): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(text).length <= maxBytes) return text;
+  let low = 0;
+  let high = text.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (encoder.encode(text.slice(0, mid)).length <= maxBytes) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return sliceText(text, low).trimEnd();
+}
+
+/** Names a tailored copy within the 120-byte resume title limit. */
+export function tailoredCopyTitle(title: string, posting: JobPosting): string {
+  const company =
+    posting.company && posting.company !== MANUAL_COMPANY_FALLBACK
+      ? posting.company
+      : posting.title;
+  const suffix = ` — ${truncateToBytes(company, 50)}`;
+  const suffixBytes = new TextEncoder().encode(suffix).length;
+  return `${truncateToBytes(title, 120 - suffixBytes)}${suffix}`;
 }
 
 export function formatJobPostingForTailoring(
@@ -404,19 +438,7 @@ export function formatJobPostingForTailoring(
     .filter(Boolean)
     .join("\n");
   const full = `${header}\n\n${posting.description}`;
-  const encoder = new TextEncoder();
-  if (encoder.encode(full).length <= maxBytes) return full;
-  let low = 0;
-  let high = full.length;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    if (encoder.encode(full.slice(0, mid)).length <= maxBytes) {
-      low = mid;
-    } else {
-      high = mid - 1;
-    }
-  }
-  return full.slice(0, low).trimEnd();
+  return truncateToBytes(full, maxBytes);
 }
 
 function escapeMarkdownCell(text: string): string {

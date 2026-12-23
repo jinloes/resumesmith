@@ -101,6 +101,10 @@ pub(crate) fn default_density() -> Density {
     Density::Standard
 }
 
+pub(crate) fn default_text_size() -> TextSize {
+    TextSize::Small
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Resume {
@@ -131,6 +135,8 @@ pub struct Resume {
     pub page_size: PageSize,
     #[serde(default = "default_density")]
     pub density: Density,
+    #[serde(default = "default_text_size")]
+    pub text_size: TextSize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -269,6 +275,14 @@ pub enum Density {
     Compact,
     Standard,
     Spacious,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextSize {
+    Small,
+    Medium,
+    Large,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -708,6 +722,19 @@ pub struct JobPosting {
     pub description: String,
     #[serde(default)]
     pub tags: Vec<String>,
+}
+
+pub(crate) const JOB_SHORTLIST_FILE: &str = "job-shortlist.json";
+pub(crate) const JOB_SHORTLIST_VERSION: u32 = 1;
+pub(crate) const MAX_SHORTLIST_JOBS: usize = 100;
+pub(crate) const MAX_JOB_SHORTLIST_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JobShortlist {
+    pub version: u32,
+    pub postings: Vec<JobPosting>,
+    pub saved_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -273,17 +273,17 @@
   }
   .resume-paper {
     padding: 38px 42px;
-    font-size: 10px;
+    font-size: calc(10px + var(--text-step));
     min-height: 850px;
   }
   .resume-heading h1 {
-    font-size: 28px;
+    font-size: calc(28px + var(--text-step));
   }
   .resume-entry-heading h3 {
-    font-size: 10px;
+    font-size: calc(10px + var(--text-step));
   }
   .resume-section h2 {
-    font-size: 8px;
+    font-size: calc(8px + var(--text-step));
   }
 }
 @media (max-width: 1200px) {
@@ -334,17 +334,17 @@
   }
   .resume-paper {
     padding: 29px 24px;
-    font-size: 9px;
+    font-size: calc(9px + var(--text-step));
     min-height: 580px;
   }
   .resume-heading h1 {
-    font-size: 23px;
+    font-size: calc(23px + var(--text-step));
   }
   .resume-entry-heading {
     gap: 7px;
   }
   .resume-entry-heading h3 {
-    font-size: 9px;
+    font-size: calc(9px + var(--text-step));
   }
   .preview-toolbar {
     padding-left: 18px;
@@ -442,7 +442,7 @@
 }
 .resume-paper.density-compact {
   padding: 25px 28px;
-  font-size: 8.4px;
+  font-size: calc(8.4px + var(--text-step));
   line-height: 1.33;
 }
 .resume-paper.density-compact .resume-section {
@@ -453,7 +453,7 @@
 }
 .resume-paper.density-spacious {
   padding: 40px 42px;
-  font-size: 9.6px;
+  font-size: calc(9.6px + var(--text-step));
   line-height: 1.52;
 }
 .resume-paper.density-spacious .resume-section {

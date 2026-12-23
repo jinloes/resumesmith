@@ -12,8 +12,8 @@ import {
   accents,
   formatEducationDegree,
   formatYearMonth,
+  getPdfMetrics,
   normalizeExternalUrl,
-  type Density,
   type Resume,
   type SectionKey,
 } from "./model";
@@ -37,49 +37,6 @@ Font.register({
   ],
 });
 Font.registerHyphenationCallback((word) => [word]);
-
-function getDensityMetrics(density: Density) {
-  if (density === "compact") {
-    return {
-      padding: 30,
-      paddingBottom: 34,
-      fontSize: 8,
-      lineHeight: 1.33,
-      nameSize: 19.5,
-      headlineSize: 9.5,
-      smallSize: 7,
-      sectionTop: 9,
-      sectionBottom: 3.5,
-      entryBottom: 4,
-    };
-  }
-  if (density === "spacious") {
-    return {
-      padding: 46,
-      paddingBottom: 50,
-      fontSize: 9,
-      lineHeight: 1.5,
-      nameSize: 23,
-      headlineSize: 11,
-      smallSize: 8,
-      sectionTop: 16,
-      sectionBottom: 6,
-      entryBottom: 8,
-    };
-  }
-  return {
-    padding: 40,
-    paddingBottom: 44,
-    fontSize: 8.5,
-    lineHeight: 1.42,
-    nameSize: 22,
-    headlineSize: 10.5,
-    smallSize: 7.5,
-    sectionTop: 13,
-    sectionBottom: 5,
-    entryBottom: 6,
-  };
-}
 
 const styles = StyleSheet.create({
   header: { borderBottomWidth: 1.2, paddingBottom: 10, marginBottom: 2 },
@@ -114,7 +71,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
   const accent = accents[resume.accent];
   const titleFamily =
     resume.template === "editorial" ? "Noto Serif" : "Noto Sans";
-  const metrics = getDensityMetrics(resume.density);
+  const metrics = getPdfMetrics(resume.density, resume.textSize);
   const pdfSize = resume.pageSize === "letter" ? "LETTER" : "A4";
 
   const sectionHeadingStyle = [

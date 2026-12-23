@@ -104,7 +104,7 @@ export function JobMatchDetailPane({
   onBackToList?: () => void;
   onToggleSave: (jobId: string) => void;
   onDismiss: (jobId: string) => void;
-  onTailor: (posting: JobPosting) => void;
+  onTailor: (posting: JobPosting, mode: "copy" | "replace") => void;
   onRemoveManual?: (jobId: string) => void;
   onToggleAiConsent: (checked: boolean) => void;
   onAnalyzeTopWithAi: () => void;
@@ -175,10 +175,18 @@ export function JobMatchDetailPane({
           <button
             type="button"
             className="button primary small"
-            onClick={() => onTailor(posting)}
+            title="Creates a new resume for this job and leaves the original unchanged"
+            onClick={() => onTailor(posting, "copy")}
           >
-            <WandSparkles size={14} aria-hidden="true" /> Tailor resume for this
-            job
+            <WandSparkles size={14} aria-hidden="true" /> Tailor a copy
+          </button>
+          <button
+            type="button"
+            className="button small"
+            title="Replaces the job description saved on the selected resume"
+            onClick={() => onTailor(posting, "replace")}
+          >
+            Tailor this resume
           </button>
           {posting.url && (
             <a

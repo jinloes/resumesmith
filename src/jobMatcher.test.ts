@@ -11,6 +11,7 @@ import {
   formatJobPostingForTailoring,
   rankJobsForResume,
   scoreJobAgainstResume,
+  tailoredCopyTitle,
 } from "./jobMatcher";
 import {
   createResume,
@@ -242,6 +243,36 @@ describe("jobMatcher", () => {
     const custom = { ...defaults, query: "rust, typescript", remoteOnly: true };
     saveJobFinderPreferences(custom);
     expect(loadJobFinderPreferences()).toEqual(custom);
+  });
+
+  it("keeps tailored copy titles within the native 120-byte limit", () => {
+    const posting = createManualJobPosting({
+      title: "Designer",
+      company: "株式会社".repeat(20),
+      description: "Design systems.",
+    });
+    const bytes = (text: string) => new TextEncoder().encode(text).length;
+    expect(
+      bytes(tailoredCopyTitle("é".repeat(120), posting)),
+    ).toBeLessThanOrEqual(120);
+    expect(
+      tailoredCopyTitle(
+        "Base",
+        createManualJobPosting({ title: "Designer", description: "x" }),
+      ),
+    ).toBe("Base — Designer");
+  });
+
+  it("never splits an emoji when shortening text", () => {
+    const posting = createManualJobPosting({
+      title: "Designer",
+      company: "Figma",
+      description: `${"x".repeat(15_999)}🚀 more`,
+    });
+    expect(posting.description).toBe("x".repeat(15_999));
+    expect(tailoredCopyTitle(`${"a".repeat(107)}🚀`, posting)).toBe(
+      `${"a".repeat(107)} — Figma`,
+    );
   });
 
   it("filters boilerplate noise tokens and calibrates multi-stack OR JDs to High matches", () => {

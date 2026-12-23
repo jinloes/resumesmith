@@ -323,6 +323,29 @@
   line-height: 1.5;
 }
 
+.job-list-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--status-warn-border);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.job-list-alert--error {
+  border-bottom-color: var(--status-err-border);
+  background: var(--status-err-bg);
+  color: var(--status-err-fg);
+}
+
+.job-list-alert .button {
+  flex-shrink: 0;
+}
+
 /* Flat hairline-separated master list rows */
 .job-row {
   border-bottom: 1px solid var(--border-subtle);

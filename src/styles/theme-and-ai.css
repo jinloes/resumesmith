@@ -871,7 +871,7 @@ body {
   background: #ffffff;
   color: #26332e;
   border-color: #cfd8c8;
-  font-size: 10px;
+  font-size: calc(10px + var(--text-step));
 }
 .resume-external-link {
   color: inherit;
@@ -890,7 +890,7 @@ body {
 .resume-company,
 .resume-entry-heading > span {
   color: #46544d;
-  font-size: 8.5px;
+  font-size: calc(8.5px + var(--text-step));
 }
 .resume-paper .placeholder {
   color: #526158;

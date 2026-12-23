@@ -65,6 +65,7 @@
   min-height: 0;
 }
 .resume-paper {
+  --text-step: 0px;
   background: #fff;
   box-shadow:
     0 4px 16px #213d2310,
@@ -77,7 +78,7 @@
   margin: 0 auto;
   color: #3e4943;
   line-height: 1.45;
-  font-size: 9px;
+  font-size: calc(9px + var(--text-step));
   overflow-wrap: anywhere;
 }
 .resume-heading {
@@ -87,7 +88,7 @@
 .resume-heading h1 {
   color: var(--resume-accent);
   font-family: var(--serif);
-  font-size: clamp(19px, 1.8vw, 27px);
+  font-size: calc(clamp(19px, 1.8vw, 27px) + var(--text-step));
   margin: 0 0 3px;
   letter-spacing: -0.7px;
   line-height: 1.25;
@@ -98,12 +99,12 @@
   letter-spacing: -1px;
 }
 .resume-headline {
-  font-size: 10px;
+  font-size: calc(10px + var(--text-step));
   margin-top: 4px;
   color: #4f6356;
 }
 .resume-contact {
-  font-size: 7.5px;
+  font-size: calc(7.5px + var(--text-step));
   margin-top: 3px;
   color: #7d867d;
   line-height: 1.5;
@@ -113,7 +114,7 @@
   margin-top: 14px;
 }
 .resume-section h2 {
-  font-size: 7.5px;
+  font-size: calc(7.5px + var(--text-step));
   color: var(--resume-accent);
   font-weight: 700;
   letter-spacing: 1.6px;
@@ -139,18 +140,18 @@
 }
 .resume-entry-heading h3 {
   margin: 0;
-  font-size: 9px;
+  font-size: calc(9px + var(--text-step));
   line-height: 1.35;
   font-weight: 600;
 }
 .resume-entry-heading > span {
-  font-size: 7.5px;
+  font-size: calc(7.5px + var(--text-step));
   color: #818a7c;
   max-width: 40%;
   flex-shrink: 0;
 }
 .resume-company {
-  font-size: 8px;
+  font-size: calc(8px + var(--text-step));
   color: #7b8679;
   margin-top: 2px;
 }
@@ -164,7 +165,13 @@
 }
 .resume-entry li::marker {
   color: #7c8d72;
-  font-size: 8px;
+  font-size: calc(8px + var(--text-step));
+}
+.resume-paper.text-medium {
+  --text-step: 1.15px;
+}
+.resume-paper.text-large {
+  --text-step: 2.3px;
 }
 .resume-paper .placeholder {
   color: #abb6a3;

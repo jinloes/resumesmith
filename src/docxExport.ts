@@ -2,6 +2,7 @@ import {
   accents,
   formatEducationDegree,
   formatYearMonth,
+  getPdfMetrics,
   normalizeExternalUrl,
   type Resume,
   type SectionKey,
@@ -71,8 +72,11 @@ function buildDocumentXml(resume: Resume): {
         : 1000;
   const contentWidthTwips = pageWidthTwips - marginTwips * 2;
 
-  const bodyHalfPt =
-    resume.density === "compact" ? 18 : resume.density === "spacious" ? 21 : 20;
+  // Word already uses larger type than the PDF, so only grow once the PDF catches up.
+  const bodyHalfPt = Math.max(
+    resume.density === "compact" ? 18 : resume.density === "spacious" ? 21 : 20,
+    getPdfMetrics(resume.density, resume.textSize).fontSize * 2,
+  );
   const smallHalfPt = bodyHalfPt - 2;
   const lineTwips =
     resume.density === "compact"

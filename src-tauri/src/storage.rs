@@ -1,7 +1,7 @@
 use crate::{
     contract::*,
     providers::{load_ai_settings_from_path, AiSettings, AI_SETTINGS_FILE},
-    validation::validate_workspace,
+    validation::{validate_job_shortlist, validate_workspace},
 };
 use serde::Deserialize;
 use std::{
@@ -347,6 +347,7 @@ fn upgrade_legacy_resume_v2(legacy: LegacyResumeV2) -> Resume {
         accent: legacy.accent,
         page_size: default_page_size(),
         density: default_density(),
+        text_size: default_text_size(),
     }
 }
 
@@ -423,6 +424,38 @@ pub(crate) fn serialize_valid_workspace(workspace: &Workspace) -> CommandResult<
         .map_err(|error| format!("Unable to serialize workspace: {error}"))?;
     if bytes.len() > MAX_WORKSPACE_BYTES {
         return Err("Workspace exceeds the 2 MB limit".to_string());
+    }
+    Ok(bytes)
+}
+
+pub(crate) fn job_shortlist_path(app: &AppHandle) -> CommandResult<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .map(|directory| directory.join(JOB_SHORTLIST_FILE))
+        .map_err(|error| format!("Unable to resolve ResumeSmith app data directory: {error}"))
+}
+
+pub(crate) fn load_job_shortlist_from_path(path: &Path) -> CommandResult<Option<JobShortlist>> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Unable to read {JOB_SHORTLIST_FILE}: {error}")),
+    };
+    if bytes.len() > MAX_JOB_SHORTLIST_BYTES {
+        return Err(format!("{JOB_SHORTLIST_FILE} exceeds the 8 MB limit"));
+    }
+    let shortlist = serde_json::from_slice::<JobShortlist>(&bytes)
+        .map_err(|error| format!("{JOB_SHORTLIST_FILE} is malformed or unsupported: {error}"))?;
+    validate_job_shortlist(&shortlist)?;
+    Ok(Some(shortlist))
+}
+
+pub(crate) fn serialize_valid_job_shortlist(shortlist: &JobShortlist) -> CommandResult<Vec<u8>> {
+    validate_job_shortlist(shortlist)?;
+    let bytes = serde_json::to_vec(shortlist)
+        .map_err(|error| format!("Unable to serialize saved jobs: {error}"))?;
+    if bytes.len() > MAX_JOB_SHORTLIST_BYTES {
+        return Err("Saved jobs exceed the 8 MB limit".to_string());
     }
     Ok(bytes)
 }

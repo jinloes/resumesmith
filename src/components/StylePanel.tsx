@@ -1,4 +1,5 @@
 import {
+  ALargeSmall,
   ArrowDown,
   ArrowUp,
   Check,
@@ -11,9 +12,11 @@ import {
 import {
   accents,
   SECTION_LABELS,
+  getPdfMetrics,
   type Density,
   type PageSize,
   type Resume,
+  type TextSize,
 } from "../model";
 
 export function StylePanel({
@@ -153,6 +156,38 @@ export function StylePanel({
               {resume.density === option.id && <Check size={13} />}
             </strong>
             <small>{option.hint}</small>
+          </button>
+        ))}
+      </div>
+
+      <h3 className="control-heading">
+        <ALargeSmall size={17} /> Text size
+      </h3>
+      <div
+        className="segmented-options three-col"
+        role="group"
+        aria-label="Text size"
+      >
+        {(
+          [
+            { id: "small", label: "Small" },
+            { id: "medium", label: "Medium" },
+            { id: "large", label: "Large" },
+          ] as { id: TextSize; label: string }[]
+        ).map((option) => (
+          <button
+            key={option.id}
+            className={`segmented-option ${resume.textSize === option.id ? "selected" : ""}`}
+            aria-pressed={resume.textSize === option.id}
+            onClick={() => onChange({ ...resume, textSize: option.id })}
+          >
+            <strong>
+              {option.label}
+              {resume.textSize === option.id && <Check size={13} />}
+            </strong>
+            <small>
+              {getPdfMetrics(resume.density, option.id).fontSize} pt in PDF
+            </small>
           </button>
         ))}
       </div>

@@ -144,6 +144,45 @@ export const jobPostingSchema = z
 
 export type JobPosting = z.infer<typeof jobPostingSchema>;
 
+export const MAX_SHORTLIST_JOBS = 100;
+
+/** Jobs that outlive a search: everything pasted, plus search results the user saved. */
+export const jobShortlistSchema = z
+  .object({
+    version: z.literal(1),
+    postings: z.array(jobPostingSchema).max(MAX_SHORTLIST_JOBS),
+    savedIds: z.array(z.string().min(1).max(240)).max(MAX_SHORTLIST_JOBS),
+  })
+  .strict()
+  .superRefine(({ postings, savedIds }, ctx) => {
+    const postingIds = new Set(postings.map((posting) => posting.id));
+    const saved = new Set(savedIds);
+    if (postingIds.size !== postings.length || saved.size !== savedIds.length) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Saved jobs contain duplicate ids.",
+      });
+    }
+    if (savedIds.some((id) => !postingIds.has(id))) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Saved jobs reference a missing posting.",
+      });
+    }
+    if (postings.some((p) => p.source !== "manual" && !saved.has(p.id))) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Saved jobs contain a search result that is not saved.",
+      });
+    }
+  });
+
+export type JobShortlist = z.infer<typeof jobShortlistSchema>;
+
+export function emptyJobShortlist(): JobShortlist {
+  return { version: 1, postings: [], savedIds: [] };
+}
+
 export const jobSourceStatusSchema = z
   .object({
     source: jobSourceKindSchema,

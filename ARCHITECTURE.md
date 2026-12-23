@@ -84,8 +84,9 @@ Focused components remain controlled by `App`:
   search bar, progressive-disclosure setup drawers, paginated master list
   (25/page with keyboard nav and Save/Dismiss triage), editorial reader pane,
   Markdown report export, optional consented AI level deduction & deep fit, and
-  one-click handoff to `Tailor & Coach`.
-- `StylePanel` emits template, accent, page-size (`a4` / `letter`), density
+  handoff to `Tailor & Coach` as a new copy or an undoable in-place update.
+  `useJobMatchesSession` is owned by `App`, so its state outlives the view.
+- `StylePanel` emits template, accent, page-size (`a4` / `letter`), `textSize`, density
   (`compact` / `standard` / `spacious`), and `sectionOrder` changes.
 - `CopilotPanel` (`Tailor & Coach`, with `src/components/copilot/*`) organizes
   `Role Tailoring`, `APR Bullet Coach`, and `Provider Setup` sub-views without
@@ -127,6 +128,14 @@ studio layout preferences (`theme`, `editorWidthPct`, `previewZoom`,
 `sidebarCollapsed`, `aiPromoDismissed`) use `resumesmith.ui-prefs.v1` (falling
 back to `hireloom.ui-prefs.v1`); non-sensitive job-search watchlist and filter
 preferences use `resumesmith.job-finder.v1`.
+
+`useJobMatchesSession` persists pasted jobs and saved search results separately
+from the workspace: `job-shortlist.json` in the app data directory on desktop, or
+`resumesmith.job-shortlist.v1` in the browser preview. Writes are serialized and
+never start before a successful load, so an unreadable shortlist is reported
+rather than overwritten. Unsaved search results and AI insights stay in memory;
+insights are hidden once the resume content they were based on changes.
+
 `useWorkspace` caches baseline serialized snapshots by object identity so UI
 renders never re-serialize the workspace on every keystroke.
 
@@ -139,6 +148,8 @@ browser behavior. Its desktop methods invoke:
 | ---------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `load_workspace`                   | Rust to React | Validated workspace or no saved file                                                                                                          |
 | `save_workspace`                   | React to Rust | Atomically persisted workspace                                                                                                                |
+| `load_job_shortlist`               | Rust to React | Validated saved/pasted jobs or no saved file                                                                                                  |
+| `save_job_shortlist`               | React to Rust | Atomically persisted saved/pasted jobs (`job-shortlist.json`)                                                                                 |
 | `export_document`                  | React to Rust | User-selected PDF/DOCX/JSON/Markdown save result                                                                                              |
 | `copilot_status`                   | React to Rust | Local CLI availability and version detail                                                                                                     |
 | `ai_provider_status`               | React to Rust | Active AI settings, CLI status, and keyring readiness                                                                                         |
@@ -268,7 +279,7 @@ initial rewrite, contact fields, and other resume content remain outside prompt
 data. The refinement prompt frames the single-bullet rewrite around APR (Action +
 Project + Result) and instructs the model to omit unmeasured or negated Q&A
 details cleanly while tightening confirmed Action and Project wording. The
-command reuses the same generation lock, pinned model, empty tool list, isolated
+command reuses the same generation lock, selected model, empty tool list, isolated
 Copilot profile, JSON event transport, and process limits. Rust attaches the
 unchanged target and submitted normalized answers after parsing; the platform
 adapter revalidates both echoes.
@@ -389,7 +400,8 @@ search query + validated ATS slugs (no resume data sent)
   -> local deterministic scoring in src/jobMatcher.ts against chosen resume
   -> ranked UI report + Markdown (.md) export via export_document
   -> optional consented platform.analyzeJobMatches (redacted resume + top <=5 JDs)
-  -> optional one-click handoff into Studio Tailor & Coach
+  -> saved and pasted jobs persisted via platform.saveJobShortlist
+  -> optional handoff into Studio Tailor & Coach (tailored copy or undoable in-place update)
 ```
 
 ## Trust boundaries and invariants

@@ -30,7 +30,6 @@ import {
   type JobMatchAiItem,
   type JobPosting,
   type JobSearchProfile,
-  type JobSourceStatus,
   type Resume,
   type CareerLevelTier,
 } from "../model";
@@ -43,7 +42,6 @@ import {
   createManualJobPosting,
   formatJobMatchMarkdownReport,
   rankJobsForResume,
-  type MatchTier,
 } from "../jobMatcher";
 import {
   analyzeJobMatches,
@@ -57,12 +55,14 @@ import {
   searchPublicJobs,
   setJobAggregatorCredentials,
 } from "../platform";
+import {
+  resumeContentKey,
+  type JobMatchesSession,
+  type SortOrder,
+} from "../hooks/useJobMatchesSession";
 import type { StudioNotice } from "../hooks/useStudioAiWorkflows";
 import type { StudioTheme } from "../uiPreferences";
-import {
-  JobLevelProfilePanel,
-  type TargetLevelSelection,
-} from "./studio/JobLevelProfilePanel";
+import { JobLevelProfilePanel } from "./studio/JobLevelProfilePanel";
 import { JobMatchDetailPane } from "./studio/JobMatchDetailPane";
 import { JobMatchRow } from "./studio/JobMatchRow";
 import { JobSourcesDrawer, ManualJobDrawer } from "./studio/JobMatchesDrawers";
@@ -70,8 +70,7 @@ import { JobSourcesDrawer, ManualJobDrawer } from "./studio/JobMatchesDrawers";
 const PAGE_SIZE = 25;
 
 type ActiveDrawer = "sources" | "level" | "manual" | null;
-type TierTab = "all" | MatchTier | "saved";
-type SortOrder = "score" | "newest";
+export type TailorMode = "copy" | "replace";
 
 function isMismatchedJob(match: ReturnType<typeof rankJobsForResume>[number]) {
   return (
@@ -83,6 +82,7 @@ function isMismatchedJob(match: ReturnType<typeof rankJobsForResume>[number]) {
 }
 
 export function JobMatchesView({
+  session,
   resumes,
   activeResume,
   theme,
@@ -91,60 +91,83 @@ export function JobMatchesView({
   onNotice,
   onError,
 }: {
+  session: JobMatchesSession;
   resumes: Resume[];
   activeResume: Resume;
   theme: StudioTheme;
   onToggleTheme: () => void;
-  onTailorForJob: (resumeId: string, posting: JobPosting) => void;
+  onTailorForJob: (
+    resumeId: string,
+    posting: JobPosting,
+    mode: TailorMode,
+  ) => void;
   onNotice: (notice: StudioNotice) => void;
   onError: (error: unknown) => void;
 }) {
   const [prefs, setPrefs] = useState<JobFinderPreferences>(() =>
     loadJobFinderPreferences(),
   );
-  const [targetResumeId, setTargetResumeId] = useState<string>(activeResume.id);
+  const {
+    allPostings,
+    savedIds,
+    shortlistLoaded,
+    shortlistError,
+    retryShortlist,
+    addManualPosting,
+    removeManualPosting,
+    toggleSaved,
+    applySearchResponse,
+    clearResults,
+    hasSearchResults,
+    sourceStatuses,
+    truncatedAt,
+    targetResumeId,
+    setTargetResumeId,
+    searching,
+    setSearching,
+    dismissedIds,
+    setDismissedIds,
+    selectedJobId,
+    setSelectedJobId,
+    tierFilter,
+    setTierFilter,
+    sortOrder,
+    setSortOrder,
+    resultFilter,
+    setResultFilter,
+    hideUnrelatedTracks,
+    setHideUnrelatedTracks,
+    page,
+    setPage,
+    includeAtsBoards,
+    setIncludeAtsBoards,
+    aiBusy,
+    setAiBusy,
+    aiInsights,
+    setAiInsights,
+    aiInsightsKey,
+    setAiInsightsKey,
+    levelSelection,
+    setLevelSelection,
+    profileBusy,
+    setProfileBusy,
+    aiProfile,
+    setAiProfile,
+    aiProfileKey,
+    setAiProfileKey,
+  } = session;
   const [boardInputError, setBoardInputError] = useState<string | null>(null);
-
-  const [fetchedPostings, setFetchedPostings] = useState<JobPosting[]>([]);
-  const [manualPostings, setManualPostings] = useState<JobPosting[]>([]);
-  const [sourceStatuses, setSourceStatuses] = useState<JobSourceStatus[]>([]);
-  const [searching, setSearching] = useState(false);
-
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(
-    desktop ? null : "manual",
+    desktop || allPostings.length > 0 ? null : "manual",
   );
-  const [tierFilter, setTierFilter] = useState<TierTab>("all");
-  const [sortOrder, setSortOrder] = useState<SortOrder>("score");
-  const [resultFilter, setResultFilter] = useState("");
-  const [hideUnrelatedTracks, setHideUnrelatedTracks] = useState(true);
-  const [page, setPage] = useState(1);
-
-  const [savedIds, setSavedIds] = useState<string[]>([]);
-  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
-
   const [aiConsent, setAiConsent] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiInsights, setAiInsights] = useState<Record<string, JobMatchAiItem>>(
-    {},
-  );
-  const [aiResumeSnapshotId, setAiResumeSnapshotId] = useState<string | null>(
-    null,
-  );
-
-  const [levelSelection, setLevelSelection] =
-    useState<TargetLevelSelection>("auto");
   const [profileConsent, setProfileConsent] = useState(false);
-  const [profileBusy, setProfileBusy] = useState(false);
-  const [aiProfile, setAiProfile] = useState<JobSearchProfile | null>(null);
-  const [profileResumeId, setProfileResumeId] = useState<string | null>(null);
 
   const [aggregatorStatuses, setAggregatorStatuses] = useState<
     JobAggregatorCredentialStatus[]
   >([]);
   const [keyBusy, setKeyBusy] = useState(false);
-  const [includeAtsBoards, setIncludeAtsBoards] = useState(true);
 
   useEffect(() => {
     saveJobFinderPreferences(prefs);
@@ -180,8 +203,11 @@ export function JobMatchesView({
     () => inferResumeLevelLocally(targetResume),
     [targetResume],
   );
-  const activeAiProfile =
-    profileResumeId === targetResume.id ? aiProfile : null;
+  const targetContentKey = useMemo(
+    () => resumeContentKey(targetResume),
+    [targetResume],
+  );
+  const activeAiProfile = aiProfileKey === targetContentKey ? aiProfile : null;
   const effectiveTargetLevel: CareerLevelTier | null =
     levelSelection === "any"
       ? null
@@ -207,11 +233,6 @@ export function JobMatchesView({
   const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
   const dismissedSet = useMemo(() => new Set(dismissedIds), [dismissedIds]);
 
-  const allPostings = useMemo(
-    () => [...manualPostings, ...fetchedPostings],
-    [manualPostings, fetchedPostings],
-  );
-
   const rankedMatches = useMemo(
     () => rankJobsForResume(targetResume, allPostings, effectiveTargetLevel),
     [targetResume, allPostings, effectiveTargetLevel],
@@ -222,17 +243,26 @@ export function JobMatchesView({
     [rankedMatches, dismissedSet],
   );
 
-  const unrelatedCount = useMemo(
-    () => activeRanked.filter(isMismatchedJob).length,
-    [activeRanked],
+  const mismatchedIds = useMemo(
+    () =>
+      new Set(
+        activeRanked
+          .filter(
+            (match) =>
+              !savedSet.has(match.posting.id) && isMismatchedJob(match),
+          )
+          .map((match) => match.posting.id),
+      ),
+    [activeRanked, savedSet],
   );
+  const unrelatedCount = mismatchedIds.size;
 
   const relevantMatches = useMemo(
     () =>
       hideUnrelatedTracks
-        ? activeRanked.filter((match) => !isMismatchedJob(match))
+        ? activeRanked.filter((match) => !mismatchedIds.has(match.posting.id))
         : activeRanked,
-    [activeRanked, hideUnrelatedTracks],
+    [activeRanked, hideUnrelatedTracks, mismatchedIds],
   );
 
   const filteredMatches = useMemo(() => {
@@ -292,8 +322,7 @@ export function JobMatchesView({
   const savedCount = relevantMatches.filter((m) =>
     savedSet.has(m.posting.id),
   ).length;
-  const activeAiInsights =
-    aiResumeSnapshotId === targetResume.id ? aiInsights : {};
+  const activeAiInsights = aiInsightsKey === targetContentKey ? aiInsights : {};
   const sourceErrorCount = sourceStatuses.filter((s) =>
     Boolean(s.error),
   ).length;
@@ -447,14 +476,8 @@ export function JobMatchesView({
         atsBoards: effectiveBoards,
       };
       const response = await searchPublicJobs(requestToRun);
-      setFetchedPostings(response.postings);
-      setSourceStatuses(response.sources);
-      setDismissedIds([]);
-      setPage(1);
-      setSelectedJobId(null);
+      applySearchResponse(response);
       setMobileShowDetail(false);
-      setAiInsights({});
-      setAiResumeSnapshotId(null);
       const failedCount = response.sources.filter((s) => s.error).length;
       const autoNote = autoQuery ? " using auto-detected role queries" : "";
       onNotice({
@@ -477,7 +500,7 @@ export function JobMatchesView({
   }): boolean {
     try {
       const posting = createManualJobPosting(input);
-      setManualPostings((current) => [posting, ...current]);
+      addManualPosting(posting);
       setSelectedJobId(posting.id);
       setActiveDrawer(null);
       onNotice({
@@ -513,7 +536,7 @@ export function JobMatchesView({
         nextMap[item.jobId] = item;
       }
       setAiInsights(nextMap);
-      setAiResumeSnapshotId(targetResume.id);
+      setAiInsightsKey(targetContentKey);
       onNotice({
         kind: "success",
         text: `Completed AI deep-fit analysis for ${report.items.length} top role${report.items.length === 1 ? "" : "s"}.`,
@@ -540,7 +563,7 @@ export function JobMatchesView({
         true,
       );
       setAiProfile(profile);
-      setProfileResumeId(targetResume.id);
+      setAiProfileKey(targetContentKey);
       setLevelSelection(profile.targetLevel);
       onNotice({
         kind: "success",
@@ -572,11 +595,12 @@ export function JobMatchesView({
   }
 
   function toggleSaveJob(jobId: string) {
-    setSavedIds((current) =>
-      current.includes(jobId)
-        ? current.filter((id) => id !== jobId)
-        : [...current, jobId],
-    );
+    try {
+      toggleSaved(jobId);
+      setSelectedJobId(jobId);
+    } catch (error) {
+      onError(error);
+    }
   }
 
   function dismissJob(jobId: string) {
@@ -826,21 +850,16 @@ export function JobMatchesView({
               >
                 <Download size={13} aria-hidden="true" /> Export Markdown report
               </button>
-              <button
-                type="button"
-                className="job-utility-btn"
-                onClick={() => {
-                  setFetchedPostings([]);
-                  setManualPostings([]);
-                  setSourceStatuses([]);
-                  setDismissedIds([]);
-                  setSelectedJobId(null);
-                  setAiInsights({});
-                  setAiResumeSnapshotId(null);
-                }}
-              >
-                <Trash2 size={13} aria-hidden="true" /> Clear
-              </button>
+              {hasSearchResults && (
+                <button
+                  type="button"
+                  className="job-utility-btn"
+                  title="Saved and pasted jobs are kept"
+                  onClick={clearResults}
+                >
+                  <Trash2 size={13} aria-hidden="true" /> Clear results
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1021,6 +1040,26 @@ export function JobMatchesView({
             )}
           </div>
 
+          {shortlistError && (
+            <div className="job-list-alert job-list-alert--error" role="alert">
+              <span>{shortlistError}</span>
+              <button
+                type="button"
+                className="button small"
+                onClick={retryShortlist}
+              >
+                {shortlistLoaded ? "Retry saving" : "Retry loading"}
+              </button>
+            </div>
+          )}
+          {truncatedAt !== null && (
+            <div className="job-list-alert" role="status">
+              Search stopped at its {truncatedAt.toLocaleString()}-job limit, so
+              some matches are not shown. Narrow the role, location, or sources
+              to see them.
+            </div>
+          )}
+
           <div className="job-master-list">
             {pageMatches.length === 0 ? (
               <div className="job-list-empty">
@@ -1112,11 +1151,13 @@ export function JobMatchesView({
               onBackToList={() => setMobileShowDetail(false)}
               onToggleSave={toggleSaveJob}
               onDismiss={dismissJob}
-              onTailor={(posting) => onTailorForJob(targetResume.id, posting)}
+              onTailor={(posting, mode) => {
+                // Keep scoring against this resume when the user comes back.
+                setTargetResumeId(targetResume.id);
+                onTailorForJob(targetResume.id, posting, mode);
+              }}
               onRemoveManual={(jobId) => {
-                setManualPostings((current) =>
-                  current.filter((item) => item.id !== jobId),
-                );
+                removeManualPosting(jobId);
                 setSelectedJobId(null);
               }}
               onToggleAiConsent={setAiConsent}

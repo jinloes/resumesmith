@@ -372,6 +372,7 @@ export function buildTailoredResumeFromLibrary(options: {
     accent: templateBase.accent,
     pageSize: templateBase.pageSize,
     density: templateBase.density,
+    textSize: templateBase.textSize,
     sectionOrder: [...templateBase.sectionOrder],
     jobDescription: (options.jobDescription ?? "").slice(0, 20_000),
     experience: pickWithBullets(

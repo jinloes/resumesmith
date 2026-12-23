@@ -184,6 +184,7 @@ export const resumeSchema = z
     accent: z.enum(["teal", "indigo", "charcoal"]),
     pageSize: z.enum(["a4", "letter"]).default("a4"),
     density: z.enum(["compact", "standard", "spacious"]).default("standard"),
+    textSize: z.enum(["small", "medium", "large"]).default("small"),
   })
   .superRefine((resume, ctx) => {
     for (const key of [
@@ -309,6 +310,7 @@ export type CustomSection = Resume["customSections"][number];
 export type CustomEntry = CustomSection["entries"][number];
 export type PageSize = Resume["pageSize"];
 export type Density = Resume["density"];
+export type TextSize = Resume["textSize"];
 export type CareerLibrary = z.infer<typeof careerLibrarySchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
 
@@ -404,6 +406,7 @@ export function createResume(): Resume {
     accent: "teal",
     pageSize: "a4",
     density: "standard",
+    textSize: "small",
   };
 }
 
@@ -688,6 +691,7 @@ function upgradeLegacyResumeV2(
     accent: legacy.accent,
     pageSize: "a4",
     density: "standard",
+    textSize: "small",
   };
 }
 

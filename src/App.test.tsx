@@ -11,6 +11,7 @@ import {
   emptyCareerLibrary,
   exampleResume,
   WORKSPACE_VERSION,
+  type JobPosting,
   type Workspace,
 } from "./model";
 import * as platform from "./platform";
@@ -70,6 +71,8 @@ vi.mock("./platform", async (importOriginal) => {
     clearJobAggregatorCredentials: vi.fn().mockResolvedValue(undefined),
     openExternalUrl: vi.fn().mockResolvedValue(undefined),
     exportDocument: vi.fn().mockResolvedValue(true),
+    loadJobShortlist: vi.fn(),
+    saveJobShortlist: vi.fn(),
   };
 });
 
@@ -87,6 +90,8 @@ beforeEach(() => {
   };
   vi.mocked(platform.loadWorkspace).mockResolvedValue(workspace);
   vi.mocked(platform.saveWorkspace).mockResolvedValue(undefined);
+  vi.mocked(platform.loadJobShortlist).mockResolvedValue(null);
+  vi.mocked(platform.saveJobShortlist).mockResolvedValue(undefined);
   vi.mocked(platform.listProviderModels).mockResolvedValue([
     "claude-sonnet-5.5",
     "gpt-6.1-terra",
@@ -1803,7 +1808,7 @@ describe("resume studio", () => {
     // Hand off top job to Tailor & Coach
     fireEvent.click(
       within(reader).getByRole("button", {
-        name: "Tailor resume for this job",
+        name: "Tailor this resume",
       }),
     );
     await waitFor(() =>
@@ -1814,5 +1819,223 @@ describe("resume studio", () => {
     expect(
       (screen.getByLabelText("Job description") as HTMLTextAreaElement).value,
     ).toContain("Senior Product Designer, Design Systems — Figma");
+  });
+
+  const designJob: JobPosting = {
+    id: "greenhouse:figma:101",
+    source: "greenhouse",
+    sourceLabel: "Greenhouse · Figma",
+    title: "Senior Product Designer",
+    company: "Figma",
+    location: "Remote - US",
+    remote: true,
+    url: "https://boards.greenhouse.io/figma/jobs/101",
+    publishedAt: "2026-04-12",
+    description: "Lead product design, design systems, and Figma prototyping.",
+    tags: [],
+  };
+  const openJobMatches = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Job matches/i }));
+    await screen.findByLabelText("Job matches workbench");
+  };
+  const jobReader = () =>
+    screen.findByLabelText(/Job details: Senior Product Designer at Figma/i);
+
+  it("keeps job results across views, saves the shortlist, and warns about truncated searches", async () => {
+    vi.mocked(platform.searchPublicJobs).mockResolvedValue({
+      postings: [designJob],
+      sources: [],
+      truncated: true,
+    });
+    render(<App />);
+    await screen.findByLabelText("Live resume preview");
+    await openJobMatches();
+    fireEvent.click(screen.getByRole("button", { name: "Search public jobs" }));
+    const reader = await jobReader();
+    expect(screen.getByText(/Search stopped at its 1-job limit/)).toBeVisible();
+
+    fireEvent.click(within(reader).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(platform.saveJobShortlist).toHaveBeenLastCalledWith({
+        version: 1,
+        postings: [designJob],
+        savedIds: [designJob.id],
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /My resumes/i }));
+    expect(
+      screen.queryByLabelText("Job matches workbench"),
+    ).not.toBeInTheDocument();
+    await openJobMatches();
+    expect(await jobReader()).toBeVisible();
+    expect(screen.getByRole("button", { name: "Saved (1)" })).toBeVisible();
+
+    // Clearing results never discards saved jobs.
+    fireEvent.click(screen.getByRole("button", { name: "Clear results" }));
+    expect(await jobReader()).toBeVisible();
+    expect(screen.queryByText(/Search stopped at its/)).toBeNull();
+
+    // Unsaving removes it from disk but keeps it listed so it can be re-saved.
+    fireEvent.click(
+      within(await jobReader()).getByRole("button", { name: "Saved" }),
+    );
+    await waitFor(() =>
+      expect(platform.saveJobShortlist).toHaveBeenLastCalledWith({
+        version: 1,
+        postings: [],
+        savedIds: [],
+      }),
+    );
+    expect(await jobReader()).toBeVisible();
+  });
+
+  it("restores saved jobs and never overwrites an unreadable shortlist", async () => {
+    vi.mocked(platform.loadJobShortlist)
+      .mockRejectedValueOnce(new Error("job-shortlist.json is malformed"))
+      .mockResolvedValue({
+        version: 1,
+        postings: [designJob],
+        savedIds: [designJob.id],
+      });
+    render(<App />);
+    await screen.findByLabelText("Live resume preview");
+    await openJobMatches();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "job-shortlist.json is malformed",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Paste JD" }));
+    fireEvent.change(screen.getByLabelText("Job title *"), {
+      target: { value: "Design Lead" },
+    });
+    fireEvent.change(screen.getByLabelText("Job description *"), {
+      target: { value: "Lead product design and design systems." },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add & score locally" }),
+    );
+    expect(platform.saveJobShortlist).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading" }));
+    await waitFor(() =>
+      expect(platform.saveJobShortlist).toHaveBeenCalledWith({
+        version: 1,
+        postings: [
+          expect.objectContaining({ title: "Design Lead", source: "manual" }),
+          designJob,
+        ],
+        savedIds: [designJob.id],
+      }),
+    );
+    expect(screen.queryByText(/malformed/)).toBeNull();
+  });
+
+  it("clears a failed shortlist save once there is nothing left to write", async () => {
+    vi.mocked(platform.searchPublicJobs).mockResolvedValue({
+      postings: [designJob],
+      sources: [],
+      truncated: false,
+    });
+    vi.mocked(platform.saveJobShortlist).mockRejectedValueOnce(
+      new Error("disk full"),
+    );
+    render(<App />);
+    await screen.findByLabelText("Live resume preview");
+    await openJobMatches();
+    fireEvent.click(screen.getByRole("button", { name: "Search public jobs" }));
+    fireEvent.click(
+      within(await jobReader()).getByRole("button", { name: "Save" }),
+    );
+    expect(await screen.findByText(/disk full/)).toBeVisible();
+    fireEvent.click(
+      within(await jobReader()).getByRole("button", { name: "Saved" }),
+    );
+    await waitFor(() => expect(screen.queryByText(/disk full/)).toBeNull());
+  });
+
+  it("keeps unsaved additions when a retried load would exceed the shortlist limit", async () => {
+    vi.mocked(platform.loadJobShortlist)
+      .mockRejectedValueOnce(new Error("temporary read error"))
+      .mockResolvedValue({
+        version: 1,
+        postings: Array.from({ length: 100 }, (_, index) => ({
+          ...designJob,
+          id: `manual:${index}`,
+          source: "manual" as const,
+        })),
+        savedIds: [],
+      });
+    render(<App />);
+    await screen.findByLabelText("Live resume preview");
+    await openJobMatches();
+    await screen.findByText(/temporary read error/);
+    fireEvent.click(screen.getByRole("button", { name: "Paste JD" }));
+    fireEvent.change(screen.getByLabelText("Job title *"), {
+      target: { value: "Design Lead" },
+    });
+    fireEvent.change(screen.getByLabelText("Job description *"), {
+      target: { value: "Lead product design and design systems." },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add & score locally" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading" }));
+    expect(await screen.findByText(/over its 100-job limit/)).toBeVisible();
+    expect(screen.getByLabelText(/Job details: Design Lead/)).toBeVisible();
+    expect(platform.saveJobShortlist).not.toHaveBeenCalled();
+  });
+
+  it("tailors a copy without touching the original, and can undo tailoring an inactive resume", async () => {
+    const other = {
+      ...exampleResume(),
+      id: "resume-other",
+      title: "Other resume",
+      jobDescription: "Original job description",
+    };
+    workspace.resumes.push(other);
+    vi.mocked(platform.loadJobShortlist).mockResolvedValue({
+      version: 1,
+      postings: [designJob],
+      savedIds: [designJob.id],
+    });
+    render(<App />);
+    await screen.findByLabelText("Live resume preview");
+    await openJobMatches();
+    fireEvent.change(screen.getByLabelText("Score against resume"), {
+      target: { value: other.id },
+    });
+
+    fireEvent.click(
+      within(await jobReader()).getByRole("button", { name: "Tailor a copy" }),
+    );
+    const description = () =>
+      screen.getByLabelText("Job description") as HTMLTextAreaElement;
+    expect(description().value).toContain("Senior Product Designer — Figma");
+    await waitFor(() => {
+      const saved = vi.mocked(platform.saveWorkspace).mock.lastCall?.[0];
+      expect(saved?.resumes).toHaveLength(3);
+      expect(saved?.resumes[1].jobDescription).toBe("Original job description");
+      expect(saved?.resumes[2].title).toBe("Other resume — Figma");
+      expect(saved?.activeResumeId).toBe(saved?.resumes[2].id);
+    });
+
+    // Job matches still scores against the source resume, not the new copy.
+    await openJobMatches();
+    expect(screen.getByLabelText("Score against resume")).toHaveValue(other.id);
+    fireEvent.click(
+      within(await jobReader()).getByRole("button", {
+        name: "Tailor this resume",
+      }),
+    );
+    expect(description().value).toContain("Senior Product Designer — Figma");
+    fireEvent.click(
+      within(
+        screen
+          .getByText(/into Tailor & Coach/)
+          .closest("[role]") as HTMLElement,
+      ).getByRole("button", { name: /Undo/ }),
+    );
+    expect(description().value).toBe("Original job description");
   });
 });

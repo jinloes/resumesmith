@@ -1,6 +1,7 @@
 import {
   estimatePageCount,
   formatEducationDegree,
+  getPdfMetrics,
   jobKeywords,
   projectRoleLabel,
   resumeTotalSkillCount,
@@ -161,8 +162,41 @@ const DOMAIN_ACRONYM_EXPANSIONS: Record<string, string> = {
   WAF: "Web Application Firewall",
 };
 
-const OUTCOME_SIGNAL =
-  /(?:\b\d+(?:[.,]\d+)?%|\$\s?\d+|\b\d+\s*(?:x|ms|s|sec|seconds|mins|minutes|hours|days|weeks|months|users|customers|clients|teams|engineers|services|projects|countries|markets|requests|leads|tickets)\b|\b(?:reduced|increased|improved|accelerated|cut|grew|saved|launched|shipped|eliminated|automated|scaled|boosted|lowered|raised|streamlined|delivered|validated|achieved|resulting\s+in|leading\s+to)\b)/i;
+// "targeting 3,700 escalations" is a goal, so its numbers are not a result.
+const GOAL_CLAUSE =
+  /\b(?:(?:targeting|aiming\s+for)\s+(?:an?\s+|about\s+|over\s+|up\s+to\s+)?[~$€£]?\d|(?:aiming|projected|expected|estimated)\s+to\b)(?:(?!,\s|;).)*/gi;
+const PRODUCT_BEFORE = /\s[A-Z][\w+#.]*\s(?:\d[\d.]*\s(?:to|and|or)\s)?$/;
+const YEAR_BEFORE =
+  /(?:\b(?:in|since|until|during|from|by|early|mid|late|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)|\b(?:19|20)\d{2}\s?(?:to|and|[–-]))\s?$/i;
+
+/** Whether a highlight states a measured result or scale, rather than only a goal. */
+export function hasMeasuredResult(bullet: string): boolean {
+  const text = bullet.replace(GOAL_CLAUSE, " ");
+  if (/\b(?:doubl|tripl|quadrupl|halv)(?:ed|ing)\b/i.test(text)) return true;
+  for (const match of text.matchAll(/\d+(?:[.,]\d+)*/g)) {
+    const number = match[0];
+    const before = text.slice(0, match.index);
+    const after = text
+      .slice(match.index + number.length)
+      .replace(/^\s?[–-]\s?\d+(?:[.,]\d+)*/, "");
+    if (/[$€£]\s?$/.test(before)) return true;
+    // Part of a name or fraction: S3, v1.0, HTTP/2, GPT-4, 24/7.
+    if (/(?:[\w./]|[A-Za-z]-)$/.test(before) || /^\/\d/.test(after)) continue;
+    if (/^\s?(?:%|percent\b)/.test(after)) return true;
+    // Dynamics 365, Java 17+, Java 8 to 17.
+    if (PRODUCT_BEFORE.test(before)) continue;
+    if (/^(?:19|20)\d{2}$/.test(number) && YEAR_BEFORE.test(before)) continue;
+    if (
+      number.includes(",") ||
+      /^\s?(?:\+|x\b|[kmb]\b|ms\b)/i.test(after) ||
+      /^(?:\s+|-)[A-Za-z]/.test(after) ||
+      /\b(?:team|group|pod|staff)\s+of\s+$/i.test(before)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const AUDIT_MONTH_INDEX: Record<string, number> = {
   jan: 0,
@@ -481,27 +515,40 @@ export function auditResume(resume: Resume): ResumeAudit {
         : undefined,
     });
 
-    const missingOutcomeBullets = indexedBullets.filter(
-      (b) => !OUTCOME_SIGNAL.test(b.text),
+    const unmeasuredBullets = indexedBullets.filter(
+      (b) => !hasMeasuredResult(b.text),
     );
-    const outcomeCount = indexedBullets.length - missingOutcomeBullets.length;
-    const outcomeRatio = outcomeCount / indexedBullets.length;
+    const measuredCount = indexedBullets.length - unmeasuredBullets.length;
+    const enoughMeasured = measuredCount / indexedBullets.length >= 0.4;
+    const rolesWithoutNumbers = resume.experience
+      .filter((entry) => {
+        const written = entry.bullets.filter((b) => b.trim());
+        return written.length >= 3 && !written.some(hasMeasuredResult);
+      })
+      .map((entry) =>
+        [entry.role.trim(), entry.company.trim()].filter(Boolean).join(" · "),
+      )
+      .filter(Boolean);
     items.push({
       id: "supported-outcomes",
       category: "Impact & Verbs",
-      status: outcomeRatio >= 0.4 ? "pass" : "warn",
-      label: "Supported outcomes & scope",
-      detail:
-        outcomeRatio >= 0.4
-          ? `${outcomeCount} of ${bullets.length} bullets state concrete outcomes, scope, or metrics.`
-          : `Only ${outcomeCount} of ${bullets.length} bullets show clear outcomes or scope. Use APR coaching to surface real results—never invent metrics.`,
-      targetTab: outcomeRatio >= 0.4 ? "content" : "copilot",
-      findings:
-        outcomeRatio < 0.4
-          ? missingOutcomeBullets.map((b) =>
-              toFinding(b, "missing outcome/scope"),
-            )
-          : undefined,
+      status: enoughMeasured ? "pass" : "warn",
+      label: "Measured results & scale",
+      detail: [
+        `${measuredCount} of ${bullets.length} bullets include a measured result or scale.`,
+        rolesWithoutNumbers.length
+          ? `None in: ${rolesWithoutNumbers.join("; ")}.`
+          : "",
+        enoughMeasured
+          ? ""
+          : "Use APR coaching to surface real numbers—never invent metrics. Goals (“targeting…”) don't count as results.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      targetTab: enoughMeasured ? "content" : "copilot",
+      findings: enoughMeasured
+        ? undefined
+        : unmeasuredBullets.map((b) => toFinding(b, "no measured result")),
     });
 
     const verbCounts = new Map<string, number>();
@@ -714,6 +761,31 @@ export function auditResume(resume: Resume): ResumeAudit {
     detail: sparseSpillover
       ? `Content spills onto page ${pagination.pages} (~${Math.round(pagination.fillRatioLastPage * 100)}% full). Try Compact density in Design or trim 2–3 bullets.`
       : `Estimated ${pagination.pages} page${pagination.pages === 1 ? "" : "s"} (${resume.density} density) without awkward trailing spillover.`,
+    targetTab: "style",
+  });
+
+  items.push({
+    id: "resume-length",
+    category: "Formatting & Length",
+    status: pagination.pages > 2 ? "warn" : "pass",
+    label: "Two pages or fewer",
+    detail:
+      pagination.pages > 2
+        ? `About ${pagination.pages} pages. Outside academic, medical, or federal applications, most recruiters expect one or two—trim older roles first.`
+        : `About ${pagination.pages} page${pagination.pages === 1 ? "" : "s"}, a length recruiters expect.`,
+    targetTab: "content",
+  });
+
+  const bodyPoints = getPdfMetrics(resume.density, resume.textSize).fontSize;
+  items.push({
+    id: "text-size",
+    category: "Formatting & Length",
+    status: bodyPoints >= 10 ? "pass" : "info",
+    label: "Readable PDF text size",
+    detail:
+      bodyPoints >= 10
+        ? `PDF body text is ${bodyPoints} pt.`
+        : `PDF body text is ${bodyPoints} pt; 10 pt or more is easier to read. Change Text size in Design if the length allows.`,
     targetTab: "style",
   });
 

@@ -7,6 +7,7 @@ import {
   defaultAiSettings,
   importedStructureProposalSchema,
   jobAggregatorCredentialStatusSchema,
+  jobShortlistSchema,
   jobSearchProfileSchema,
   jobSearchRequestSchema,
   jobSearchResponseSchema,
@@ -37,6 +38,7 @@ import {
   type JobSearchProfile,
   type JobSearchRequest,
   type JobSearchResponse,
+  type JobShortlist,
   type ProviderKind,
   type Resume,
   type RoleTailorProposal,
@@ -47,6 +49,7 @@ import {
 
 export const desktop = isTauri();
 export const STORAGE_KEY = "resumesmith.workspace.v1";
+export const JOB_SHORTLIST_STORAGE_KEY = "resumesmith.job-shortlist.v1";
 const LEGACY_STORAGE_KEY = "hireloom.workspace.v1";
 export const AI_CANCELLED_MESSAGE = "AI request cancelled.";
 
@@ -102,6 +105,31 @@ export async function saveWorkspace(workspace: Workspace): Promise<void> {
     await invoke("save_workspace", { workspace: data });
   } else {
     localStorage.setItem(STORAGE_KEY, text);
+  }
+}
+
+export async function loadJobShortlist(): Promise<JobShortlist | null> {
+  let raw: unknown;
+  if (desktop) {
+    raw = await invoke<unknown>("load_job_shortlist");
+  } else {
+    const saved = localStorage.getItem(JOB_SHORTLIST_STORAGE_KEY);
+    raw = saved === null ? null : JSON.parse(saved);
+  }
+  if (raw === null) return null;
+  const parsed = jobShortlistSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("The saved jobs file is malformed or unsupported.");
+  }
+  return parsed.data;
+}
+
+export async function saveJobShortlist(shortlist: JobShortlist): Promise<void> {
+  const data = jobShortlistSchema.parse(shortlist);
+  if (desktop) {
+    await invoke("save_job_shortlist", { shortlist: data });
+  } else {
+    localStorage.setItem(JOB_SHORTLIST_STORAGE_KEY, JSON.stringify(data));
   }
 }
 

@@ -19,32 +19,34 @@ responsibilities change.
 
 ## Frontend domain, hooks, and document I/O
 
-| Location                            | Responsibility                                                                                                                     |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `src/model.ts`                      | Public domain barrel re-exporting all schemas, types, helpers, and builders from `src/model/*`                                     |
-| `src/model/schemas.ts`              | Zod Workspace v2 persistence schemas, v1→v2 upgrade, limits, resume/entry factories, and sample resume                             |
-| `src/model/ai.ts`                   | AI provider settings/status, whole-resume & single-role proposals, APR review/refinement schemas, and target validators            |
-| `src/model/library.ts`              | Master Career Library schemas, resume-to-library item synchronization, and tailored variant builder                                |
-| `src/model/analysis.ts`             | Keyword triage helpers, URL normalization, page-count estimation, exact PDF page counting, and filenames                           |
-| `src/model/jobs.ts`                 | Public ATS/job-feed Zod contracts, slug validation, starter ATS presets, and `resumesmith.job-finder.v1` watchlist persistence     |
-| `src/jobMatcher.ts`                 | Deterministic local job-to-resume scorer (0–100 + tier + level fit), manual JD builder, Markdown match report, & JD handoff helper |
-| `src/jobLevels.ts`                  | Local Levels.fyi-style company level ladder table, resume level estimator, posting level detector, and level-fit evaluator         |
-| `src/keywords.ts`                   | Curated + dynamic job-description keyword extraction and phrase-boundary matching across all resume sections                       |
-| `src/audit.ts`                      | Deterministic local resume quality checks across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment             |
-| `src/diff.ts`                       | Bounded LCS word-level diffing for inline review of AI rewrites and variant comparison                                             |
-| `src/uiPreferences.ts`              | Validated `localStorage` persistence (`resumesmith.ui-prefs.v1`) for theme, split width, zoom, and sidebar preferences             |
-| `src/useWorkspace.ts`               | Initial load (with v1 upgrade), identity-cached dirty checks, serialized debounced autosave, and close protection                  |
-| `src/hooks/useStudioAiWorkflows.ts` | Studio AI provider status/settings/keys, cancellable rewrite/APR workflows, and selective proposal application                     |
-| `src/hooks/useResumeDocumentIo.ts`  | Lazy-loaded PDF/DOCX/JSON backup export and JSON/PDF/DOCX import (+ cancellable AI cleanup) workflow hook                          |
-| `src/platform.ts`                   | Runtime adapter: validated Tauri IPC (including `cancel_ai_request`) on desktop and isolated `localStorage` in browser             |
-| `src/ResumeDocument.tsx`            | Lazy-loaded React PDF document, embedded fonts, external `http(s)` links, A4/US Letter & density pagination                        |
-| `src/docxExport.ts`                 | Lazy-loaded local single-column OpenXML (`.docx`) document, hyperlink relationship, & style builder                                |
-| `src/linkedinExport.ts`             | Pure LinkedIn-friendly plain-text highlight formatter with 2,000-char Experience/Project limit checks (`linkedinExport.test.ts`)   |
-| `src/docx/zipArchive.ts`            | OpenXML run/hyperlink/paragraph XML serializers, `_rels/document.xml.rels`, XML sanitization, and local ZIP writer                 |
-| `src/resumeImport.ts`               | Lazy-loaded PDF/DOCX resume import orchestrator and optional AI-assisted section mapping redactor/merger                           |
-| `src/import/extractText.ts`         | Local `.pdf` (`pdfjs-dist` `'self'` worker) and `.docx` (bounded ZIP/XML) line extraction                                          |
-| `src/import/parseSections.ts`       | Deterministic resume section heading detection, contact/URL extraction, and heuristic draft parser                                 |
-| `src/vite-env.d.ts`                 | Vite client type declarations                                                                                                      |
+| Location                            | Responsibility                                                                                                                                             |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/model.ts`                      | Public domain barrel re-exporting all schemas, types, helpers, and builders from `src/model/*`                                                             |
+| `src/model/schemas.ts`              | Zod Workspace v2 persistence schemas, v1→v2 upgrade, limits, resume/entry factories, and sample resume                                                     |
+| `src/model/ai.ts`                   | AI provider settings/status, whole-resume & single-role proposals, APR review/refinement schemas, and target validators                                    |
+| `src/model/library.ts`              | Master Career Library schemas, resume-to-library item synchronization, and tailored variant builder                                                        |
+| `src/model/analysis.ts`             | Keyword triage helpers, URL normalization, exact PDF page counting, and filenames                                                                          |
+| `src/model/pdfLayout.ts`            | PDF type/spacing metrics shared by `ResumeDocument` and the render-free page-count estimate                                                                |
+| `src/model/jobs.ts`                 | Public ATS/job-feed Zod contracts, slug validation, starter ATS presets, saved-job shortlist schema, and `resumesmith.job-finder.v1` watchlist persistence |
+| `src/jobMatcher.ts`                 | Deterministic local job-to-resume scorer (0–100 + tier + level fit), manual JD builder, Markdown match report, & JD handoff/tailored-copy title helpers    |
+| `src/jobLevels.ts`                  | Local Levels.fyi-style company level ladder table, resume level estimator, posting level detector, and level-fit evaluator                                 |
+| `src/keywords.ts`                   | Curated + dynamic job-description keyword extraction and phrase-boundary matching across all resume sections                                               |
+| `src/audit.ts`                      | Deterministic local resume quality checks across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment                                     |
+| `src/diff.ts`                       | Bounded LCS word-level diffing for inline review of AI rewrites and variant comparison                                                                     |
+| `src/uiPreferences.ts`              | Validated `localStorage` persistence (`resumesmith.ui-prefs.v1`) for theme, split width, zoom, and sidebar preferences                                     |
+| `src/useWorkspace.ts`               | Initial load (with v1 upgrade), identity-cached dirty checks, serialized debounced autosave, and close protection                                          |
+| `src/hooks/useStudioAiWorkflows.ts` | Studio AI provider status/settings/keys, cancellable rewrite/APR workflows, and selective proposal application                                             |
+| `src/hooks/useResumeDocumentIo.ts`  | Lazy-loaded PDF/DOCX/JSON backup export and JSON/PDF/DOCX import (+ cancellable AI cleanup) workflow hook                                                  |
+| `src/hooks/useJobMatchesSession.ts` | Job Matches state that outlives the view: persisted saved/pasted jobs, session results, filters, and AI insights                                           |
+| `src/platform.ts`                   | Runtime adapter: validated Tauri IPC (including `cancel_ai_request`) on desktop and isolated `localStorage` in browser                                     |
+| `src/ResumeDocument.tsx`            | Lazy-loaded React PDF document, embedded fonts, external `http(s)` links, A4/US Letter & density pagination (metrics from `src/model/pdfLayout.ts`)        |
+| `src/docxExport.ts`                 | Lazy-loaded local single-column OpenXML (`.docx`) document, hyperlink relationship, & style builder                                                        |
+| `src/linkedinExport.ts`             | Pure LinkedIn-friendly plain-text highlight formatter with 2,000-char Experience/Project limit checks (`linkedinExport.test.ts`)                           |
+| `src/docx/zipArchive.ts`            | OpenXML run/hyperlink/paragraph XML serializers, `_rels/document.xml.rels`, XML sanitization, and local ZIP writer                                         |
+| `src/resumeImport.ts`               | Lazy-loaded PDF/DOCX resume import orchestrator and optional AI-assisted section mapping redactor/merger                                                   |
+| `src/import/extractText.ts`         | Local `.pdf` (`pdfjs-dist` `'self'` worker) and `.docx` (bounded ZIP/XML) line extraction                                                                  |
+| `src/import/parseSections.ts`       | Deterministic resume section heading detection, contact/URL extraction, and heuristic draft parser                                                         |
+| `src/vite-env.d.ts`                 | Vite client type declarations                                                                                                                              |
 
 ## Frontend components and styles
 
@@ -79,7 +81,7 @@ responsibilities change.
 | `src/components/copilot/AprCoachingSection.tsx`       | APR accomplishment target picker, rubric feedback, Q&A inputs, external AI agent prompt copy/paste handoff, and initial/refined rewrite comparison |
 | `src/components/copilot/aprAgentHandoff.ts`           | Pure builder/parser for privacy-safe APR external-agent prompts (`Q1`/`A1`) and multi-format pasted reply parsing (`aprAgentHandoff.test.ts`)      |
 | `src/components/ResumePreview.tsx`                    | Live on-screen resume preview honoring section order, page size, density, and measured page-break markers                                          |
-| `src/components/StylePanel.tsx`                       | Template, accent, page-size (`A4` / `US Letter`), spacing density, and section-order controls                                                      |
+| `src/components/StylePanel.tsx`                       | Template, accent, page-size (`A4` / `US Letter`), spacing density, text size, and section-order controls                                           |
 | `src/App.css`                                         | CSS entry sheet importing the five focused stylesheets under `src/styles/`                                                                         |
 | `src/styles/base-and-editor.css`                      | Core tokens, studio shell baseline, buttons, form controls, and editor card styles                                                                 |
 | `src/styles/preview-and-copilot.css`                  | Resume paper preview, templates, Tailor & Coach panel, APR cards, and style-picker styles                                                          |
@@ -92,25 +94,25 @@ responsibilities change.
 
 `src-tauri/src/` is organized into focused domain modules wired by `lib.rs`:
 
-| Location                           | Responsibility                                                                                                                                                         |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src-tauri/src/lib.rs`             | Tauri builder, `CopilotOperationLock`, `AiCancelFlag` (`cancel_ai_request`), IPC commands, and close/exit routing                                                      |
-| `src-tauri/src/contract.rs`        | Serde workspace/resume/Career Library/AI/APR/import DTOs, `AI_CANCELLED_MESSAGE`, v1→v2 upgrade types, and size/count constants                                        |
-| `src-tauri/src/validation.rs`      | Strict workspace, resume, Career Library, AI proposal, APR target/question/answer, and export byte validators                                                          |
-| `src-tauri/src/storage.rs`         | App-data `workspace.json` & `ai-settings.json` paths (with legacy `app.hireloom.desktop` read fallback), v1→v2 load parsing, atomic writes, and owner-only permissions |
-| `src-tauri/src/copilot.rs`         | Isolated Copilot CLI paths, JSONC config enforcement, allowlisted env/args, ACP model discovery, cancellable process runner, and JSON event parser                     |
-| `src-tauri/src/job_sources.rs`     | Allowlisted Adzuna, JSearch, Himalayas, Remotive, Arbeitnow, Apple/Amazon/Netflix/Atlassian, Workday & Greenhouse/Lever/Ashby parallel HTTP fetcher & parsers          |
-| `src-tauri/src/job_credentials.rs` | OS Keychain (`keyring`) and environment-variable credential store for Adzuna and JSearch all-company job-aggregator APIs                                               |
-| `src-tauri/src/providers.rs`       | `ProviderKind`, `AiSettings`, OS keyring `CredentialStore`, API-key resolution, and model/endpoint URL validation                                                      |
-| `src-tauri/src/provider_http.rs`   | Shared cancellable HTTP completion and `/models` discovery client for OpenAI, Anthropic, Google Gemini, and Ollama endpoints                                           |
-| `src-tauri/src/prompts.rs`         | Redacted, delimited untrusted prompt builders for whole-resume, summary options, skill grouping, single-role, APR, grounding verifier, and import mapping              |
-| `src-tauri/src/responses.rs`       | Strict JSON parsers/normalizers for whole-resume, summary options, skill grouping, single-role, grounding verification, and resume import responses                    |
-| `src-tauri/src/apr_responses.rs`   | Strict JSON parsers, unchanged-rewrite normalizers, and target/answer echo binders for APR analysis and refinement                                                     |
-| `src-tauri/src/workflows.rs`       | Provider dispatch (`dispatch_ai_prompt`) and end-to-end native AI + optional grounding-verifier orchestration                                                          |
-| `src-tauri/src/tests_workspace.rs` | Native unit tests for v2 validation, v1 migration, Career Library invariants, atomic saves, and PDF/DOCX export headers                                                |
-| `src-tauri/src/tests_ai.rs`        | Native unit tests for Copilot CLI isolation, prompt PII/URL redaction, APR/refinement binding, timeouts, and error handling                                            |
-| `src-tauri/src/tests_providers.rs` | Native unit tests for multi-provider HTTP adapters, keyring storage, endpoint validation, grounding verifier, and import assist                                        |
-| `src-tauri/src/tests_jobs.rs`      | Native offline unit & mock-HTTP tests for ATS slug validation, 5 public job parsers, HTML stripping, URL sanitization, AI prompt PII redaction, & `.md` export checks  |
+| Location                           | Responsibility                                                                                                                                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src-tauri/src/lib.rs`             | Tauri builder, `CopilotOperationLock`, `AiCancelFlag` (`cancel_ai_request`), IPC commands, and close/exit routing                                                                             |
+| `src-tauri/src/contract.rs`        | Serde workspace/resume/Career Library/AI/APR/import DTOs, `AI_CANCELLED_MESSAGE`, v1→v2 upgrade types, and size/count constants                                                               |
+| `src-tauri/src/validation.rs`      | Strict workspace, resume, Career Library, job shortlist, AI proposal, APR target/question/answer, and export byte validators                                                                  |
+| `src-tauri/src/storage.rs`         | App-data `workspace.json`, `ai-settings.json`, & `job-shortlist.json` paths (with legacy `app.hireloom.desktop` read fallback), v1→v2 load parsing, atomic writes, and owner-only permissions |
+| `src-tauri/src/copilot.rs`         | Isolated Copilot CLI paths, JSONC config enforcement, allowlisted env/args, ACP model discovery, cancellable process runner, and JSON event parser                                            |
+| `src-tauri/src/job_sources.rs`     | Allowlisted Adzuna, JSearch, Himalayas, Remotive, Arbeitnow, Apple/Amazon/Netflix/Atlassian, Workday & Greenhouse/Lever/Ashby parallel HTTP fetcher & parsers                                 |
+| `src-tauri/src/job_credentials.rs` | OS Keychain (`keyring`) and environment-variable credential store for Adzuna and JSearch all-company job-aggregator APIs                                                                      |
+| `src-tauri/src/providers.rs`       | `ProviderKind`, `AiSettings`, OS keyring `CredentialStore`, API-key resolution, and model/endpoint URL validation                                                                             |
+| `src-tauri/src/provider_http.rs`   | Shared cancellable HTTP completion and `/models` discovery client for OpenAI, Anthropic, Google Gemini, and Ollama endpoints                                                                  |
+| `src-tauri/src/prompts.rs`         | Redacted, delimited untrusted prompt builders for whole-resume, summary options, skill grouping, single-role, APR, grounding verifier, and import mapping                                     |
+| `src-tauri/src/responses.rs`       | Strict JSON parsers/normalizers for whole-resume, summary options, skill grouping, single-role, grounding verification, and resume import responses                                           |
+| `src-tauri/src/apr_responses.rs`   | Strict JSON parsers, unchanged-rewrite normalizers, and target/answer echo binders for APR analysis and refinement                                                                            |
+| `src-tauri/src/workflows.rs`       | Provider dispatch (`dispatch_ai_prompt`) and end-to-end native AI + optional grounding-verifier orchestration                                                                                 |
+| `src-tauri/src/tests_workspace.rs` | Native unit tests for v2 validation, v1 migration, Career Library invariants, atomic saves, and PDF/DOCX export headers                                                                       |
+| `src-tauri/src/tests_ai.rs`        | Native unit tests for Copilot CLI isolation, prompt PII/URL redaction, APR/refinement binding, timeouts, and error handling                                                                   |
+| `src-tauri/src/tests_providers.rs` | Native unit tests for multi-provider HTTP adapters, keyring storage, endpoint validation, grounding verifier, and import assist                                                               |
+| `src-tauri/src/tests_jobs.rs`      | Native offline unit & mock-HTTP tests for ATS slug validation, 5 public job parsers, HTML stripping, URL sanitization, AI prompt PII redaction, & `.md` export checks                         |
 
 Related native configuration:
 

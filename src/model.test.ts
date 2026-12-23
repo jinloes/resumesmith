@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditResume, findBulletAtsIssues } from "./audit";
+import { auditResume, findBulletAtsIssues, hasMeasuredResult } from "./audit";
 import { computeWordDiff } from "./diff";
 import { createDocxBytes } from "./docxExport";
 import {
@@ -14,9 +14,11 @@ import {
   createResume,
   defaultProposalSelection,
   documentFilename,
+  estimatePageCount,
   exampleResume,
   findUngroupedSkills,
   formatYearMonth,
+  getPdfMetrics,
   initialWorkspace,
   isExperienceOutOfSync,
   jobKeywords,
@@ -84,6 +86,7 @@ describe("workspace validation", () => {
     expect(migrated.resumes[0].basics.github).toBe("");
     expect(migrated.resumes[0].pageSize).toBe("a4");
     expect(migrated.resumes[0].density).toBe("standard");
+    expect(migrated.resumes[0].textSize).toBe("small");
     expect(migrated.resumes[0].projects).toEqual([]);
     expect(migrated.careerLibrary.experiences).toEqual([]);
   });
@@ -756,6 +759,146 @@ describe("local feedback", () => {
     expect(
       imported.resume.skillGroups.some((g) => g.category === "Design"),
     ).toBe(true);
+  });
+
+  it("reads wrapped skills, a separate degree line, and links from a PDF export", () => {
+    const lines = [
+      "Alex Morgan",
+      "alex@morgan.dev | Portland, OR | https://www.linkedin.com/in/alexm/ | https://github.com/alexm",
+      "EDUCATION",
+      "California Polytechnic State University 2010",
+      "B.S. in Computer Science · San Luis Obispo, CA",
+      "SKILLS",
+      "Tools: Git, GitHub, GitLab, Jenkins, Artifactory, Datadog, Splunk",
+      "Public speaking",
+      "Backend & Frameworks: Spring Boot, Spring WebFlux, Spring MVC, Spring AI,",
+      "Hibernate, gRPC",
+      "AI & Integrations: LangGraph, LangChain, Claude Code, Salesforce, Microsoft",
+      "Dynamics, Optimizely",
+      "Languages: Java, Go",
+    ];
+    const { resume } = parseResumeLinesToDraft(lines, "resume.pdf", "pdf");
+    expect(resume.basics.website).toBe("https://www.linkedin.com/in/alexm/");
+    expect(resume.education).toEqual([
+      expect.objectContaining({
+        school: "California Polytechnic State University",
+        degree: "B.S. in Computer Science",
+        location: "San Luis Obispo, CA",
+        graduation: "2010",
+      }),
+    ]);
+    // "Public speaking" would have fit on the line above, so it did not wrap.
+    expect(resume.skillGroups[0].items).toHaveLength(7);
+    expect(resume.skillGroups.slice(1).map((group) => group.items)).toEqual([
+      [
+        "Spring Boot",
+        "Spring WebFlux",
+        "Spring MVC",
+        "Spring AI",
+        "Hibernate",
+        "gRPC",
+      ],
+      [
+        "LangGraph",
+        "LangChain",
+        "Claude Code",
+        "Salesforce",
+        "Microsoft Dynamics",
+        "Optimizely",
+      ],
+      ["Java", "Go"],
+    ]);
+    expect(resume.skills).toEqual(["Public speaking"]);
+
+    // Word paragraphs never wrap into separate lines, so nothing is rejoined.
+    const docx = parseResumeLinesToDraft(lines, "resume.docx", "docx").resume;
+    expect(docx.skills).toContain("Hibernate");
+
+    // Without another link, an email's domain is not mistaken for a website.
+    const emailOnly = parseResumeLinesToDraft(
+      ["Alex Morgan", "alex@morgan.dev | Portland, OR"],
+      "resume.pdf",
+      "pdf",
+    );
+    expect(emailOnly.resume.basics.website).toBe("");
+    const unspaced = parseResumeLinesToDraft(
+      ["Jane Doe", "linkedin.com/in/jane|jane@x.com"],
+      "resume.pdf",
+      "pdf",
+    );
+    expect(unspaced.resume.basics.website).toBe("linkedin.com/in/jane");
+  });
+
+  it("counts measured results and scale, but not goals, verbs, or product numbers", () => {
+    for (const measured of [
+      "Cut resolution time 32% and saved 44,000 hours.",
+      "Lifted identification rates from 25% to 91%.",
+      "Engineered chat routing across 4 services.",
+      "Designed a filtering framework across 9 gRPC APIs.",
+      "Increased throughput 10x for daily visitors.",
+      "Reduced load times to under 50ms.",
+      "Led 5 engineers through a launch.",
+      "Saved $2M a year, targeting 40% more next year.",
+      "Doubled weekly signups.",
+      "Improved ad targeting by 32%.",
+      "Reduced projected cloud spend by 30%.",
+      "Supported 2000 users during rollout.",
+      "Managed a team of 12.",
+      "Led a 5-person team.",
+      "Coordinated 3-5 teams across regions.",
+      "Cut AWS costs, saving 3.7 days per release.",
+    ]) {
+      expect(hasMeasuredResult(measured), measured).toBe(true);
+    }
+    for (const unmeasured of [
+      "Automated deployments and improved reliability.",
+      "Automated billing inquiries, targeting 3,700 quarterly escalations.",
+      "Integrated Microsoft Dynamics 365 with billing.",
+      "Migrated services to Java 17 and AWS S3.",
+      "Launched AppDefense Cloud Manager v1.0 in 2018.",
+      "Replaced the regex engine with PCRE2.",
+      "Integrated GPT-4 into the support workflow.",
+      "Enabled HTTP/2 and gRPC.",
+      "Provided 24/7 support.",
+      "Upgraded services from Java 8 to 17 with no downtime.",
+      "Migrated to Java 17+ and OAuth 2.0 flows.",
+      "Supported the platform from 2019 to 2021 across regions.",
+      "Redesigned onboarding, projected to save 30% of setup time.",
+    ]) {
+      expect(hasMeasuredResult(unmeasured), unmeasured).toBe(false);
+    }
+  });
+
+  it("warns about long resumes and small text, and grows PDF text on request", () => {
+    const resume = exampleResume();
+    const find = (id: string) =>
+      auditResume(resume).items.find((item) => item.id === id);
+    expect(estimatePageCount(resume).pages).toBe(1);
+    expect(find("resume-length")?.status).toBe("pass");
+    expect(find("text-size")).toMatchObject({ status: "info" });
+
+    // A short last section that just fits must not count as another page.
+    const filler = structuredClone(resume);
+    filler.experience = [];
+    filler.education = [];
+    let previous = estimatePageCount(filler);
+    while (previous.pages === 1) {
+      filler.summary += "\nword ".repeat(20);
+      const next = estimatePageCount(filler);
+      if (next.pages === 2)
+        expect(previous.fillRatioLastPage).toBeGreaterThan(0.98);
+      previous = next;
+    }
+
+    resume.textSize = "large";
+    expect(getPdfMetrics("standard", "large").fontSize).toBe(10.5);
+    expect(find("text-size")?.status).toBe("pass");
+
+    resume.experience = Array.from({ length: 20 }, (_, index) => ({
+      ...resume.experience[0],
+      id: `experience-${index}`,
+    }));
+    expect(find("resume-length")?.status).toBe("warn");
   });
 
   it("redacts contact PII before AI import cleanup and preserves local contact fields on merge", () => {

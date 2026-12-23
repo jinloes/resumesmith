@@ -5,20 +5,32 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { exampleResume } from "../src/model";
 
 async function extractPdfText(path: string) {
-  const document = await getDocument({
+  const loadingTask = getDocument({
     data: new Uint8Array(await readFile(path)),
     useSystemFonts: false,
-  }).promise;
+  });
+  const document = await loadingTask.promise;
   const pages: string[] = [];
+  const charsBySize = new Map<number, number>();
   for (let pageIndex = 1; pageIndex <= document.numPages; pageIndex++) {
     const content = await (await document.getPage(pageIndex)).getTextContent();
+    for (const item of content.items) {
+      if (!("str" in item)) continue;
+      const size = Number(Math.abs(item.transform[3]).toFixed(2));
+      charsBySize.set(size, (charsBySize.get(size) ?? 0) + item.str.length);
+    }
     pages.push(
       content.items.map((item) => ("str" in item ? item.str : "")).join(" "),
     );
   }
   const pageCount = document.numPages;
-  await document.destroy();
-  return { pageCount, text: pages.join(" ").replace(/\s+/g, " ").trim() };
+  await loadingTask.destroy();
+  const bodyPoints = [...charsBySize].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return {
+    pageCount,
+    bodyPoints,
+    text: pages.join(" ").replace(/\s+/g, " ").trim(),
+  };
 }
 
 test("edits, saves, and reloads a local resume", async ({ page }) => {
@@ -128,8 +140,8 @@ test("example, design, PDF text, backups, duplicate and delete", async ({
   if (!pdfPath) throw new Error("PDF download has no file.");
   const bytes = new Uint8Array(await readFile(pdfPath));
   expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
-  const document = await getDocument({ data: bytes, useSystemFonts: false })
-    .promise;
+  const loadingTask = getDocument({ data: bytes, useSystemFonts: false });
+  const document = await loadingTask.promise;
   expect(document.numPages).toBeGreaterThan(0);
   const firstPage = await document.getPage(1);
   const content = await firstPage.getTextContent();
@@ -141,7 +153,7 @@ test("example, design, PDF text, backups, duplicate and delete", async ({
   expect(text).toContain("alex@example.com");
   expect(text).toContain("Mar 2021");
   expect(text).toContain("Sep 2025");
-  await document.destroy();
+  await loadingTask.destroy();
 
   await page.getByRole("tab", { name: "Content", exact: true }).click();
   await page.screenshot({
@@ -215,7 +227,7 @@ test("shows legacy named dates in the month and year dropdowns", async ({
     .getByLabel("Start month 1 month", { exact: true })
     .selectOption("02");
   await expect(page.getByTestId("resume-preview")).toContainText(
-    "Feb 2011 – June 2012",
+    "Feb 2011 – Jun 2012",
   );
 });
 
@@ -417,6 +429,8 @@ test("supports projects, categorized skills, US Letter, DOCX export, and local P
     /density-compact/,
   );
   await expect(page.getByTestId("resume-preview")).toHaveClass(/page-letter/);
+  await page.getByRole("button", { name: /Large.*10 pt in PDF/ }).click();
+  await expect(page.getByTestId("resume-preview")).toHaveClass(/text-large/);
 
   // Export DOCX and PDF, then re-import both locally via Import PDF or DOCX resume
   const docxDownload = page.waitForEvent("download");
@@ -429,7 +443,8 @@ test("supports projects, categorized skills, US Letter, DOCX export, and local P
   const pdfPath = await (await pdfDownload).path();
   if (!pdfPath) throw new Error("Missing PDF download.");
 
-  const { text: pdfText } = await extractPdfText(pdfPath);
+  const { text: pdfText, bodyPoints } = await extractPdfText(pdfPath);
+  expect(bodyPoints).toBe(10);
   expect(pdfText).toContain("PROJECTS");
   expect(pdfText).toContain("ResumeSmith Studio");
   expect(pdfText).toContain("Systems:");
@@ -647,13 +662,19 @@ test("scores pasted job descriptions in Job matches, exports a Markdown report, 
   expect(reportText).toContain("Morrow Labs");
 
   // Hand off top match straight into Studio Tailor & Coach
-  await reader
-    .getByRole("button", { name: "Tailor resume for this job" })
-    .click();
+  await reader.getByRole("button", { name: "Tailor a copy" }).click();
   await expect(
     page.getByRole("tab", { name: "Tailor & Coach", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("Job description")).toContainText(
     "Senior Product Designer, Design Systems — Morrow Labs",
   );
+
+  // Pasted and saved jobs survive both a view change and a full reload
+  await page.getByRole("button", { name: /Job matches/ }).click();
+  await expect(rows).toHaveCount(2);
+  await page.reload();
+  await page.getByRole("button", { name: /Job matches/ }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Saved (1)" })).toBeVisible();
 });

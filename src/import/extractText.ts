@@ -242,12 +242,13 @@ export async function extractPdfLines(bytes: Uint8Array): Promise<string[]> {
     // Node/Vitest environments fall back to fake worker automatically.
   }
 
-  const doc = await pdfjs.getDocument({
+  const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(bytes),
     useSystemFonts: false,
-  }).promise;
+  });
 
   try {
+    const doc = await loadingTask.promise;
     if (doc.numPages > MAX_PDF_PAGES) {
       throw new Error(
         `PDF has ${doc.numPages} pages (maximum ${MAX_PDF_PAGES} pages supported).`,
@@ -302,6 +303,6 @@ export async function extractPdfLines(bytes: Uint8Array): Promise<string[]> {
     }
     return lines;
   } finally {
-    await doc.destroy();
+    await loadingTask.destroy();
   }
 }

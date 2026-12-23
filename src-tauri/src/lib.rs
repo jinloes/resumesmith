@@ -115,6 +115,31 @@ fn save_workspace(
 }
 
 #[tauri::command]
+fn load_job_shortlist(app: AppHandle) -> CommandResult<Option<JobShortlist>> {
+    load_job_shortlist_from_path(&job_shortlist_path(&app)?)
+}
+
+#[tauri::command]
+fn save_job_shortlist(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    shortlist: JobShortlist,
+) -> CommandResult<()> {
+    let bytes = serialize_valid_job_shortlist(&shortlist)?;
+    let _guard = state
+        .save_lock
+        .lock()
+        .map_err(|_| "Saved jobs lock is unavailable".to_string())?;
+    let path = job_shortlist_path(&app)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Saved jobs path has no parent directory".to_string())?;
+    create_restricted_dir(parent)
+        .map_err(|error| format!("Unable to prepare app data directory: {error}"))?;
+    write_atomic(&path, &bytes).map_err(|error| format!("Unable to write saved jobs: {error}"))
+}
+
+#[tauri::command]
 async fn export_document(
     app: AppHandle,
     filename: String,
@@ -556,6 +581,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_workspace,
             save_workspace,
+            load_job_shortlist,
+            save_job_shortlist,
             export_document,
             ai_provider_status,
             save_ai_settings,

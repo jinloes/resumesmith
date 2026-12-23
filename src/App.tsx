@@ -10,7 +10,7 @@ import {
 } from "./model";
 import { desktop } from "./platform";
 import { formatLinkedInResumeHighlights } from "./linkedinExport";
-import { formatJobPostingForTailoring } from "./jobMatcher";
+import { formatJobPostingForTailoring, tailoredCopyTitle } from "./jobMatcher";
 import {
   loadUiPreferences,
   saveUiPreferences,
@@ -18,13 +18,14 @@ import {
   type StudioTheme,
 } from "./uiPreferences";
 import { useWorkspace } from "./useWorkspace";
+import { useJobMatchesSession } from "./hooks/useJobMatchesSession";
 import { useResumeDocumentIo } from "./hooks/useResumeDocumentIo";
 import {
   useStudioAiWorkflows,
   type StudioNotice,
 } from "./hooks/useStudioAiWorkflows";
 import { CareerLibraryView } from "./components/CareerLibraryView";
-import { JobMatchesView } from "./components/JobMatchesView";
+import { JobMatchesView, type TailorMode } from "./components/JobMatchesView";
 import type { ChangeMeta, EditorFocusRequest } from "./components/Editor";
 import { ResumeLibraryView } from "./components/studio/ResumeLibraryView";
 import {
@@ -91,6 +92,7 @@ function App() {
   const [focusRequest, setFocusRequest] = useState<EditorFocusRequest | null>(
     null,
   );
+  const jobSession = useJobMatchesSession();
   const importInput = useRef<HTMLInputElement>(null);
   const resumeImportInput = useRef<HTMLInputElement>(null);
   const studioGridRef = useRef<HTMLDivElement>(null);
@@ -155,14 +157,14 @@ function App() {
     report,
   });
 
-  function addResume(next = createResume()) {
+  function addResume(next = createResume()): boolean {
     if (!workspace || workspace.resumes.length >= 50) {
       report(
         new Error(
           "You can keep up to 50 resumes. Export a backup before removing any.",
         ),
       );
-      return;
+      return false;
     }
     update((current) => ({
       ...current,
@@ -173,6 +175,54 @@ function App() {
     setTab("content");
     ai.resetAiTransientForResumeSwitch(true);
     clearHistory();
+    return true;
+  }
+
+  function tailorForJob(
+    resumeId: string,
+    posting: JobPosting,
+    mode: TailorMode,
+  ) {
+    const target =
+      workspace?.resumes.find((item) => item.id === resumeId) ?? resume;
+    if (!target) return;
+    const tailored: Resume = {
+      ...structuredClone(target),
+      jobDescription: formatJobPostingForTailoring(posting),
+      updatedAt: new Date().toISOString(),
+    };
+    if (mode === "copy") {
+      const copy = {
+        ...tailored,
+        id: crypto.randomUUID(),
+        title: tailoredCopyTitle(target.title, posting),
+      };
+      if (!addResume(copy)) return;
+      setTab("copilot");
+      setNotice({
+        kind: "success",
+        text: `Created “${copy.title}” for “${posting.title}”. “${target.title}” is unchanged.`,
+      });
+      return;
+    }
+    // History only covers the active resume, so start over when switching to another one.
+    if (target.id !== resume?.id) clearHistory();
+    recordHistory(target, "edit", true);
+    update((current) => ({
+      ...current,
+      activeResumeId: target.id,
+      resumes: current.resumes.map((item) =>
+        item.id === target.id ? tailored : item,
+      ),
+    }));
+    ai.resetAiTransientForResumeSwitch(false);
+    setView("studio");
+    setTab("copilot");
+    setNotice({
+      kind: "success",
+      text: `Loaded “${posting.title}” (${posting.company}) into Tailor & Coach.`,
+      canUndo: true,
+    });
   }
 
   const io = useResumeDocumentIo({
@@ -438,41 +488,12 @@ function App() {
         )}
         {view === "jobMatches" ? (
           <JobMatchesView
+            session={jobSession}
             resumes={workspace.resumes}
             activeResume={resume}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onTailorForJob={(resumeId: string, posting: JobPosting) => {
-              const target =
-                workspace.resumes.find((item) => item.id === resumeId) ??
-                resume;
-              const combinedJd = formatJobPostingForTailoring(posting);
-              const updatedTarget: Resume = {
-                ...target,
-                jobDescription: combinedJd,
-                updatedAt: new Date().toISOString(),
-              };
-              if (target.id === resume.id) {
-                recordHistory(resume, "edit", true);
-              } else {
-                clearHistory();
-              }
-              update((current) => ({
-                ...current,
-                activeResumeId: target.id,
-                resumes: current.resumes.map((item) =>
-                  item.id === target.id ? updatedTarget : item,
-                ),
-              }));
-              ai.resetAiTransientForResumeSwitch(false);
-              setView("studio");
-              setTab("copilot");
-              setNotice({
-                kind: "success",
-                text: `Loaded “${posting.title}” (${posting.company}) into Tailor & Coach.`,
-                canUndo: target.id === resume.id,
-              });
-            }}
+            onTailorForJob={tailorForJob}
             onNotice={setNotice}
             onError={report}
           />

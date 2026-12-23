@@ -406,7 +406,7 @@ export function ResumePreview({
     >
       <article
         ref={articleRef}
-        className={`resume-paper template-${resume.template} density-${resume.density} page-${resume.pageSize} ${zoom !== 100 ? "zoomed" : ""}`}
+        className={`resume-paper template-${resume.template} density-${resume.density} text-${resume.textSize} page-${resume.pageSize} ${zoom !== 100 ? "zoomed" : ""}`}
         style={
           { "--resume-accent": accents[resume.accent] } as React.CSSProperties
         }
