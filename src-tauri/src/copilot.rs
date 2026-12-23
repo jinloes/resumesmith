@@ -164,7 +164,7 @@ pub(crate) struct CopilotPaths {
     pub(crate) work: PathBuf,
 }
 
-pub(crate) fn copilot_paths(app: &AppHandle) -> CommandResult<CopilotPaths> {
+fn copilot_directories(app: &AppHandle) -> CommandResult<(PathBuf, PathBuf)> {
     let system_home = app
         .path()
         .home_dir()
@@ -173,6 +173,15 @@ pub(crate) fn copilot_paths(app: &AppHandle) -> CommandResult<CopilotPaths> {
         .path()
         .app_data_dir()
         .map_err(|error| format!("Unable to resolve Copilot app data directory: {error}"))?;
+    Ok((system_home, app_data))
+}
+
+pub(crate) fn copilot_paths(app: &AppHandle) -> CommandResult<CopilotPaths> {
+    let (system_home, app_data) = copilot_directories(app)?;
+    copilot_paths_at(&system_home, &app_data)
+}
+
+pub(crate) fn copilot_paths_at(system_home: &Path, app_data: &Path) -> CommandResult<CopilotPaths> {
     let home = app_data.join("copilot");
     let work = home.join("work");
     let temporary = home.join("tmp");
@@ -186,7 +195,7 @@ pub(crate) fn copilot_paths(app: &AppHandle) -> CommandResult<CopilotPaths> {
         .map_err(|error| format!("Unable to prepare isolated Copilot storage: {error}"))?;
     ensure_copilot_config(&home)?;
     Ok(CopilotPaths {
-        system_home,
+        system_home: system_home.to_path_buf(),
         home,
         work,
     })
@@ -402,6 +411,18 @@ pub(crate) fn run_copilot_prompt(
     effort: ReasoningEffort,
     cancel: &AiCancelFlag,
 ) -> CommandResult<Vec<u8>> {
+    let (system_home, app_data) = copilot_directories(app)?;
+    run_copilot_prompt_at(&system_home, &app_data, model, prompt, effort, cancel)
+}
+
+pub(crate) fn run_copilot_prompt_at(
+    system_home: &Path,
+    app_data: &Path,
+    model: &str,
+    prompt: &str,
+    effort: ReasoningEffort,
+    cancel: &AiCancelFlag,
+) -> CommandResult<Vec<u8>> {
     cancel.ensure_not_cancelled()?;
     if prompt.len() > MAX_PROMPT_BYTES {
         return Err("Copilot request exceeds the 256 KB limit".to_string());
@@ -410,7 +431,7 @@ pub(crate) fn run_copilot_prompt(
     let executable = find_copilot().ok_or_else(|| {
         "GitHub Copilot CLI was not found on PATH or known macOS locations".to_string()
     })?;
-    let paths = copilot_paths(app)?;
+    let paths = copilot_paths_at(system_home, app_data)?;
     let mut command = Command::new(executable);
     command.args(copilot_generation_args(model, effort));
     configure_copilot_command(&mut command, &paths)?;

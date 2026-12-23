@@ -64,8 +64,8 @@ first:
   or background uploads.
 - Treat the browser build as an explicitly labeled preview with independent
   browser-local storage and no desktop AI provider connection.
-- Require explicit consent for every AI request. Exclude dedicated contact
-  fields, treat all user and job-description text as untrusted, store cloud API
+- Require explicit consent for every AI request the app makes. Exclude dedicated
+  contact fields, treat all user and job-description text as untrusted, store cloud API
   keys only in the OS credential manager (`keyring`), and require review before
   applying a proposal.
 - Never let AI invent work history, employers, dates, qualifications,
@@ -107,6 +107,14 @@ first:
 
 Automated tests must not authenticate with Copilot or make live Copilot
 requests. Native Copilot tests use fake executables.
+
+The single exception is the hand-run prompt check,
+`RESUMESMITH_PROMPT_EVAL=1 npm run eval:prompts`. It sends up to 30 requests of
+fictional text and uses the owner's Copilot allowance, so run it only when the
+owner asks for that run. One opt-in covers one run; it never runs in CI or in
+ordinary test commands, and it does not change the app's per-request consent.
+Increase `SUITE_VERSION` in `src-tauri/src/tests_prompt_eval.rs` whenever its
+cases or scoring change.
 
 ## Documentation maintenance contract
 

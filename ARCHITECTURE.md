@@ -447,6 +447,16 @@ search query + validated ATS slugs (no resume data sent)
   extraction-order checks.
 - GitHub Actions runs frontend checks and native checks across macOS, Windows,
   and Linux. Automated tests never make live Copilot requests.
+- `npm run eval:prompts` is a separate, opt-in check run by hand. It reuses the
+  app's prompt builders, isolated Copilot runner, response parsers, and follow-up
+  checks on fictional cases, then scores the answers with fixed rules. It works
+  outside Tauri because the Copilot runner accepts its home and app-data
+  directories directly. Only proposed resume text is scored for invented facts,
+  and the job description never counts as evidence. Reports stay in the ignored
+  `src-tauri/target/prompt-eval/` folder.
+  Each run sends up to 30 live requests and uses the owner's Copilot allowance.
+  It is the only exception to the rule above. The app's AI lock does not cover
+  this separate process, so avoid AI requests in the app while it runs.
 
 ## Deliberate current limitations
 

@@ -18,10 +18,11 @@ setup/privacy behavior are affected.
   on larger files; iterate with targeted tests or `npm run check:fast` before
   full checks.
 - **Privacy & AI safety:** Keep resume data local (no analytics, remote fonts,
-  or automatic AI calls). Require explicit per-request consent, exclude contact
-  fields from prompts, store cloud API keys only in the OS credential manager,
-  treat user/job text as untrusted, never invent facts or metrics, and keep the
-  Copilot CLI subprocess isolated without tools, shell, or project context.
+  or automatic AI calls). Require explicit per-request consent in the app,
+  exclude contact fields from prompts, store cloud API keys only in the OS
+  credential manager, treat user/job text as untrusted, never invent facts or
+  metrics, and keep the Copilot CLI subprocess isolated without tools, shell, or
+  project context.
 - **Contracts & storage:** Keep `src/model/` (`src/model.ts`) and
   `src-tauri/src/{contract,validation}.rs` aligned. Reject malformed/corrupt
   data visibly rather than replacing it with an empty workspace.
@@ -30,6 +31,7 @@ setup/privacy behavior are affected.
   focus, reduced motion, and live status messages.
 - **Verification & hygiene:** Run required checks from `AGENTS.md` (`npm test`,
   `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`, and
-  `npm run test:e2e` for browser/import/export flows) with no live AI calls,
+  `npm run test:e2e` for browser/import/export flows) with no live AI calls
+  (the only exception is the owner-requested `npm run eval:prompts`),
   never commit personal data or artifacts, and update affected docs before
   finishing.

@@ -197,6 +197,75 @@ fn copilot_command_preserves_keychain_home_and_isolates_configuration() {
 
 #[cfg(unix)]
 #[test]
+fn copilot_paths_are_isolated_under_the_given_app_data_directory() {
+    let directory = test_directory("copilot-paths");
+    let system_home = directory.join("system-home");
+    let app_data = directory.join("app-data");
+
+    let paths = copilot_paths_at(&system_home, &app_data).expect("prepare paths");
+
+    assert_eq!(paths.system_home, system_home);
+    assert_eq!(paths.home, app_data.join("copilot"));
+    assert_eq!(paths.work, app_data.join("copilot/work"));
+    for name in ["", "work", "tmp", "cache", "github"] {
+        let metadata = fs::metadata(paths.home.join(name)).expect("isolated directory");
+        assert!(metadata.is_dir());
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+    }
+    let config: serde_json::Value =
+        serde_json::from_slice(&fs::read(paths.home.join("config.json")).expect("read config"))
+            .expect("config is JSON");
+    let expected_home = directory.join("expected");
+    fs::create_dir_all(&expected_home).expect("create expected home");
+    ensure_copilot_config(&expected_home).expect("write expected config");
+    let expected: serde_json::Value = serde_json::from_slice(
+        &fs::read(expected_home.join("config.json")).expect("read expected config"),
+    )
+    .expect("expected config is JSON");
+    assert_eq!(config, expected);
+    assert!(!system_home.exists());
+    fs::remove_dir_all(directory).expect("cleanup");
+}
+
+#[cfg(unix)]
+#[test]
+fn rejected_copilot_prompts_keep_their_messages_and_create_nothing() {
+    let directory = test_directory("copilot-rejected");
+    let app_data = directory.join("app-data");
+    let run = |model: &str, prompt: &str, cancel: &AiCancelFlag| {
+        run_copilot_prompt_at(
+            &directory,
+            &app_data,
+            model,
+            prompt,
+            ReasoningEffort::Low,
+            cancel,
+        )
+        .expect_err("prompt must be rejected")
+    };
+    let oversized = "x".repeat(MAX_PROMPT_BYTES + 1);
+    let cancelled = AiCancelFlag::new();
+    cancelled.cancel();
+
+    assert_eq!(
+        run("bad model!", &oversized, &cancelled),
+        AI_CANCELLED_MESSAGE
+    );
+    let active = AiCancelFlag::new();
+    assert_eq!(
+        run("bad model!", &oversized, &active),
+        "Copilot request exceeds the 256 KB limit"
+    );
+    assert_eq!(
+        run("bad model!", "hello", &active),
+        validate_model_id(ProviderKind::Copilot, "bad model!").expect_err("invalid model")
+    );
+    assert!(!app_data.exists());
+    fs::remove_dir_all(directory).expect("cleanup");
+}
+
+#[cfg(unix)]
+#[test]
 fn fake_copilot_nonzero_and_timeout_are_reported() {
     let directory = test_directory("copilot-errors");
     let failing = fake_executable(&directory, "failing", "printf 'bad news' >&2; exit 7");

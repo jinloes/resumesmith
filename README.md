@@ -267,7 +267,7 @@ selectable text, and single-column extraction order. These checks do not claim
 compatibility with every ATS or provide a hiring score. Frontend unit tests cover schemas, keyword boundaries, save failures, and AI
 consent/review/undo, including answer binding and refinement staleness. Native
 tests use fake CLI processes, including APR/refinement response and isolation
-coverage; tests never authenticate or spend Copilot usage.
+coverage; ordinary tests never authenticate or spend Copilot usage.
 
 ```sh
 npm run tauri build
@@ -308,6 +308,32 @@ journeys, or non-goals, the architecture guide for changed boundaries or flows,
 the code map for changed ownership or files, and `AGENTS.md` for changed
 contributor rules. The full decision table is in
 [`AGENTS.md`](AGENTS.md#documentation-maintenance-contract).
+
+### Prompt quality check
+
+One command is different: it sends fictional resume text through the real prompts
+and scores the answers. Run it by hand before and after changing a prompt.
+
+```sh
+RESUMESMITH_PROMPT_EVAL=1 npm run eval:prompts
+```
+
+- It sends up to 30 requests, one at a time, using the desktop app's Copilot
+  sign-in, models, and allowance. Without the variable it sends nothing.
+- It never reads your resumes or saved jobs, and it never runs in CI.
+- It needs GitHub Copilot as both the primary and verifier provider, and stops if
+  `GH_TOKEN`, `GITHUB_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, or `GH_HOST` is set,
+  because those could select another account.
+- Avoid AI requests in the app while it runs.
+- It checks for invented numbers, skills taken only from the job description,
+  goals treated as results, weak first questions, changed highlight counts, wrong
+  fact-checks, long summaries, and invalid responses. It exits with an error when
+  a target is missed.
+- Reports with every answer are saved in `src-tauri/target/prompt-eval/`, with the
+  change since the last completed run that used the same models and cases.
+  `cargo clean` deletes them.
+
+Answers vary between runs, so repeat the check before trusting a small change.
 
 ## Boundaries of this version
 

@@ -628,6 +628,8 @@ mod tests_ai;
 #[cfg(test)]
 mod tests_jobs;
 #[cfg(test)]
+mod tests_prompt_eval;
+#[cfg(test)]
 mod tests_providers;
 #[cfg(test)]
 mod tests_workspace;

@@ -94,25 +94,26 @@ responsibilities change.
 
 `src-tauri/src/` is organized into focused domain modules wired by `lib.rs`:
 
-| Location                           | Responsibility                                                                                                                                                                                |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src-tauri/src/lib.rs`             | Tauri builder, `CopilotOperationLock`, `AiCancelFlag` (`cancel_ai_request`), IPC commands, and close/exit routing                                                                             |
-| `src-tauri/src/contract.rs`        | Serde workspace/resume/Career Library/AI/APR/import DTOs, `AI_CANCELLED_MESSAGE`, v1→v2 upgrade types, and size/count constants                                                               |
-| `src-tauri/src/validation.rs`      | Strict workspace, resume, Career Library, job shortlist, AI proposal, APR target/question/answer, and export byte validators                                                                  |
-| `src-tauri/src/storage.rs`         | App-data `workspace.json`, `ai-settings.json`, & `job-shortlist.json` paths (with legacy `app.hireloom.desktop` read fallback), v1→v2 load parsing, atomic writes, and owner-only permissions |
-| `src-tauri/src/copilot.rs`         | Isolated Copilot CLI paths, JSONC config enforcement, allowlisted env/args, ACP model discovery, cancellable process runner, and JSON event parser                                            |
-| `src-tauri/src/job_sources.rs`     | Allowlisted Adzuna, JSearch, Himalayas, Remotive, Arbeitnow, Apple/Amazon/Netflix/Atlassian, Workday & Greenhouse/Lever/Ashby parallel HTTP fetcher & parsers                                 |
-| `src-tauri/src/job_credentials.rs` | OS Keychain (`keyring`) and environment-variable credential store for Adzuna and JSearch all-company job-aggregator APIs                                                                      |
-| `src-tauri/src/providers.rs`       | `ProviderKind`, `AiSettings`, OS keyring `CredentialStore`, API-key resolution, and model/endpoint URL validation                                                                             |
-| `src-tauri/src/provider_http.rs`   | Shared cancellable HTTP completion and `/models` discovery client for OpenAI, Anthropic, Google Gemini, and Ollama endpoints                                                                  |
-| `src-tauri/src/prompts.rs`         | Redacted, delimited untrusted prompt builders for whole-resume, summary options, skill grouping, single-role, APR, grounding verifier, and import mapping                                     |
-| `src-tauri/src/responses.rs`       | Strict JSON parsers/normalizers for whole-resume, summary options, skill grouping, single-role, grounding verification, and resume import responses                                           |
-| `src-tauri/src/apr_responses.rs`   | Strict JSON parsers, unchanged-rewrite normalizers, and target/answer echo binders for APR analysis and refinement                                                                            |
-| `src-tauri/src/workflows.rs`       | Provider dispatch (`dispatch_ai_prompt`) and end-to-end native AI + optional grounding-verifier orchestration                                                                                 |
-| `src-tauri/src/tests_workspace.rs` | Native unit tests for v2 validation, v1 migration, Career Library invariants, atomic saves, and PDF/DOCX export headers                                                                       |
-| `src-tauri/src/tests_ai.rs`        | Native unit tests for Copilot CLI isolation, prompt PII/URL redaction, APR/refinement binding, timeouts, and error handling                                                                   |
-| `src-tauri/src/tests_providers.rs` | Native unit tests for multi-provider HTTP adapters, keyring storage, endpoint validation, grounding verifier, and import assist                                                               |
-| `src-tauri/src/tests_jobs.rs`      | Native offline unit & mock-HTTP tests for ATS slug validation, 5 public job parsers, HTML stripping, URL sanitization, AI prompt PII redaction, & `.md` export checks                         |
+| Location                             | Responsibility                                                                                                                                                                                |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src-tauri/src/lib.rs`               | Tauri builder, `CopilotOperationLock`, `AiCancelFlag` (`cancel_ai_request`), IPC commands, and close/exit routing                                                                             |
+| `src-tauri/src/contract.rs`          | Serde workspace/resume/Career Library/AI/APR/import DTOs, `AI_CANCELLED_MESSAGE`, v1→v2 upgrade types, and size/count constants                                                               |
+| `src-tauri/src/validation.rs`        | Strict workspace, resume, Career Library, job shortlist, AI proposal, APR target/question/answer, and export byte validators                                                                  |
+| `src-tauri/src/storage.rs`           | App-data `workspace.json`, `ai-settings.json`, & `job-shortlist.json` paths (with legacy `app.hireloom.desktop` read fallback), v1→v2 load parsing, atomic writes, and owner-only permissions |
+| `src-tauri/src/copilot.rs`           | Isolated Copilot CLI paths, JSONC config enforcement, allowlisted env/args, ACP model discovery, cancellable process runner, and JSON event parser                                            |
+| `src-tauri/src/job_sources.rs`       | Allowlisted Adzuna, JSearch, Himalayas, Remotive, Arbeitnow, Apple/Amazon/Netflix/Atlassian, Workday & Greenhouse/Lever/Ashby parallel HTTP fetcher & parsers                                 |
+| `src-tauri/src/job_credentials.rs`   | OS Keychain (`keyring`) and environment-variable credential store for Adzuna and JSearch all-company job-aggregator APIs                                                                      |
+| `src-tauri/src/providers.rs`         | `ProviderKind`, `AiSettings`, OS keyring `CredentialStore`, API-key resolution, and model/endpoint URL validation                                                                             |
+| `src-tauri/src/provider_http.rs`     | Shared cancellable HTTP completion and `/models` discovery client for OpenAI, Anthropic, Google Gemini, and Ollama endpoints                                                                  |
+| `src-tauri/src/prompts.rs`           | Redacted, delimited untrusted prompt builders for whole-resume, summary options, skill grouping, single-role, APR, grounding verifier, and import mapping                                     |
+| `src-tauri/src/responses.rs`         | Strict JSON parsers/normalizers for whole-resume, summary options, skill grouping, single-role, grounding verification, and resume import responses                                           |
+| `src-tauri/src/apr_responses.rs`     | Strict JSON parsers, unchanged-rewrite normalizers, and target/answer echo binders for APR analysis and refinement                                                                            |
+| `src-tauri/src/workflows.rs`         | Provider dispatch (`dispatch_ai_prompt`) and end-to-end native AI + optional grounding-verifier orchestration                                                                                 |
+| `src-tauri/src/tests_workspace.rs`   | Native unit tests for v2 validation, v1 migration, Career Library invariants, atomic saves, and PDF/DOCX export headers                                                                       |
+| `src-tauri/src/tests_ai.rs`          | Native unit tests for Copilot CLI isolation, prompt PII/URL redaction, APR/refinement binding, timeouts, and error handling                                                                   |
+| `src-tauri/src/tests_providers.rs`   | Native unit tests for multi-provider HTTP adapters, keyring storage, endpoint validation, grounding verifier, and import assist                                                               |
+| `src-tauri/src/tests_jobs.rs`        | Native offline unit & mock-HTTP tests for ATS slug validation, 5 public job parsers, HTML stripping, URL sanitization, AI prompt PII redaction, & `.md` export checks                         |
+| `src-tauri/src/tests_prompt_eval.rs` | Hand-run live prompt quality check (`npm run eval:prompts`): fictional cases, scoring rules, targets, and reports, plus offline tests of the check itself                                     |
 
 Related native configuration:
 
@@ -147,23 +148,23 @@ Related native configuration:
 
 ## Tooling and automation
 
-| Location                                  | Responsibility                                                                                   |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `package.json` / `package-lock.json`      | JavaScript dependencies, full verification commands, and low-noise `check:fast` / `*:quiet` runs |
-| `vite.config.ts`                          | React/Vite build and fixed Tauri development server                                              |
-| `vitest.config.ts`                        | Frontend unit/component test configuration                                                       |
-| `playwright.config.ts`                    | Chromium/WebKit browser tests and local Vite server                                              |
-| `tsconfig.json` / `tsconfig.node.json`    | Strict application and tooling TypeScript configuration                                          |
-| `.github/workflows/checks.yml`            | Frontend and cross-platform native CI                                                            |
-| `scripts/set-resumesmith-local-config.sh` | macOS/Linux 1Password (`ResumeSmith` vault) → OS Keychain/Secret Service credential sync & save  |
-| `scripts/Set-ResumeSmithLocalConfig.ps1`  | Windows 1Password (`ResumeSmith` vault) → Windows Credential Manager (`keyring` v3) sync script  |
-| `PRODUCT.md`                              | Product vision, personas, positioning, core journeys, capabilities, and non-goals                |
-| `.github/copilot-instructions.md`         | Concise repository invariant summary aligned with `AGENTS.md`                                    |
-| `.run/*.run.xml`                          | Shared IntelliJ IDEA/RustRover development and check configurations                              |
-| `.ignore`                                 | Ripgrep/code-search exclusions for lockfiles, build outputs, binary fonts, and icons             |
-| `.prettierignore`                         | Formatter exclusions                                                                             |
-| `.gitignore` / `src-tauri/.gitignore`     | Generated and private-data exclusions                                                            |
-| `.vscode/extensions.json`                 | Recommended editor extensions                                                                    |
+| Location                                  | Responsibility                                                                                                                    |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json` / `package-lock.json`      | JavaScript dependencies, full verification commands, low-noise `check:fast` / `*:quiet` runs, and the opt-in `eval:prompts` check |
+| `vite.config.ts`                          | React/Vite build and fixed Tauri development server                                                                               |
+| `vitest.config.ts`                        | Frontend unit/component test configuration                                                                                        |
+| `playwright.config.ts`                    | Chromium/WebKit browser tests and local Vite server                                                                               |
+| `tsconfig.json` / `tsconfig.node.json`    | Strict application and tooling TypeScript configuration                                                                           |
+| `.github/workflows/checks.yml`            | Frontend and cross-platform native CI                                                                                             |
+| `scripts/set-resumesmith-local-config.sh` | macOS/Linux 1Password (`ResumeSmith` vault) → OS Keychain/Secret Service credential sync & save                                   |
+| `scripts/Set-ResumeSmithLocalConfig.ps1`  | Windows 1Password (`ResumeSmith` vault) → Windows Credential Manager (`keyring` v3) sync script                                   |
+| `PRODUCT.md`                              | Product vision, personas, positioning, core journeys, capabilities, and non-goals                                                 |
+| `.github/copilot-instructions.md`         | Concise repository invariant summary aligned with `AGENTS.md`                                                                     |
+| `.run/*.run.xml`                          | Shared IntelliJ IDEA/RustRover development and check configurations                                                               |
+| `.ignore`                                 | Ripgrep/code-search exclusions for lockfiles, build outputs, binary fonts, and icons                                              |
+| `.prettierignore`                         | Formatter exclusions                                                                                                              |
+| `.gitignore` / `src-tauri/.gitignore`     | Generated and private-data exclusions                                                                                             |
+| `.vscode/extensions.json`                 | Recommended editor extensions                                                                                                     |
 
 ## Common change paths
 
