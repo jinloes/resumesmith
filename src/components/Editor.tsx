@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlignLeft, Sparkles, Upload, UserRound } from "lucide-react";
 import type { AprTarget, CareerLibrary, Resume, SectionKey } from "../model";
+import type { CoachKind } from "./copilot/coachModel";
 import {
   CertificationsSection,
   EducationSection,
@@ -39,13 +40,14 @@ export function Editor({
   onPullProjectFromLibrary,
   skillGrouping,
   focusRequest,
+  onFocusHandled,
 }: {
   resume: Resume;
   onChange: (resume: Resume, meta?: ChangeMeta) => void;
   onAi: () => void;
   onExample: () => void;
   onImportResume?: () => void;
-  onCoachBullet?: (target: AprTarget, presetFeedback?: string) => void;
+  onCoachBullet?: (target: AprTarget, kind?: CoachKind) => void;
   careerLibrary?: CareerLibrary;
   onSaveExperienceToLibrary?: (experienceId: string) => void;
   onPullExperienceFromLibrary?: (experienceId: string) => void;
@@ -53,6 +55,8 @@ export function Editor({
   onPullProjectFromLibrary?: (projectId: string) => void;
   skillGrouping?: SkillGroupingControls;
   focusRequest?: EditorFocusRequest | null;
+  /** Clears a handled request, so reopening Content does not repeat it. */
+  onFocusHandled?: (nonce: number) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [activeSection, setActiveSection] = useState<
@@ -124,6 +128,11 @@ export function Editor({
     );
   };
 
+  const focusHandledRef = useRef(onFocusHandled);
+  useEffect(() => {
+    focusHandledRef.current = onFocusHandled;
+  }, [onFocusHandled]);
+
   useEffect(() => {
     if (!focusRequest) return;
     const timer = window.setTimeout(() => {
@@ -140,17 +149,25 @@ export function Editor({
         : container.querySelector<HTMLElement>(
             `[data-editor-section="${focusRequest.section}"]`,
           );
+      const highlight =
+        focusRequest.bulletIndex === undefined
+          ? null
+          : target?.querySelector<HTMLElement>(
+              `[data-bullet-index="${focusRequest.bulletIndex}"]`,
+            );
+      const destination = highlight ?? target;
       const reducedMotion =
         typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      target?.scrollIntoView({
+      destination?.scrollIntoView?.({
         behavior: reducedMotion ? "auto" : "smooth",
         block: "nearest",
       });
-      const firstInput = target?.querySelector<HTMLElement>(
+      const firstInput = destination?.querySelector<HTMLElement>(
         "input, textarea, select, summary",
       );
       firstInput?.focus({ preventScroll: true });
+      focusHandledRef.current?.(focusRequest.nonce);
     }, 30);
     return () => window.clearTimeout(timer);
   }, [focusRequest]);

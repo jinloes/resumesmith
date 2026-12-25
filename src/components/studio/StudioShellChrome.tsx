@@ -297,11 +297,14 @@ export function NoticeBanner({
   notice,
   canUndo,
   onUndo,
+  onReview,
   onDismiss,
 }: {
   notice: StudioNotice;
   canUndo: boolean;
   onUndo: () => void;
+  /** Opens the request this notice is about, when it has one. */
+  onReview?: () => void;
   onDismiss: () => void;
 }) {
   return (
@@ -314,6 +317,11 @@ export function NoticeBanner({
         {notice.text}
       </span>
       <div className="notice-actions">
+        {onReview && (
+          <button type="button" className="text-button" onClick={onReview}>
+            Review
+          </button>
+        )}
         {notice.canUndo && canUndo && (
           <button type="button" className="text-button" onClick={onUndo}>
             <RotateCcw size={13} /> Undo

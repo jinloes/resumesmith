@@ -127,7 +127,7 @@ pub(crate) fn probe_copilot(app: &AppHandle) -> CopilotStatus {
     CopilotStatus {
         available: true,
         version,
-        detail: "GitHub Copilot CLI is installed. This probe does not indicate authentication."
+        detail: "GitHub Copilot CLI is installed. ResumeSmith can't tell whether you are signed in until you send a request."
             .to_string(),
     }
 }

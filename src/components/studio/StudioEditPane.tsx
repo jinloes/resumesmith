@@ -1,11 +1,4 @@
-import {
-  FileText,
-  LayoutTemplate,
-  LoaderCircle,
-  LockKeyhole,
-  Sparkles,
-  Square,
-} from "lucide-react";
+import { FileText, LayoutTemplate, LockKeyhole, Sparkles } from "lucide-react";
 import {
   exampleResume,
   PROVIDER_LABELS,
@@ -13,14 +6,13 @@ import {
   pullProjectFromLibrary,
   saveExperienceToLibrary,
   saveProjectToLibrary,
+  type AprTarget,
   type CareerLibrary,
   type Resume,
   type Workspace,
 } from "../../model";
-import type {
-  StudioNotice,
-  useStudioAiWorkflows,
-} from "../../hooks/useStudioAiWorkflows";
+import type { StudioAi, StudioNotice } from "../../hooks/useStudioAiWorkflows";
+import type { CoachKind, Highlight } from "../copilot/coachModel";
 import { CopilotPanel } from "../CopilotPanel";
 import { Editor, type ChangeMeta, type EditorFocusRequest } from "../Editor";
 import { StylePanel } from "../StylePanel";
@@ -28,11 +20,15 @@ import type { StudioTab } from "./StudioPreviewPane";
 
 export function StudioEditPane({
   resume,
-  resumeSnapshot,
   careerLibrary,
   tab,
   focusRequest,
   ai,
+  latestHistoryId,
+  onUndoApplied,
+  onFocusHandled,
+  onCoachBullet,
+  onEditHighlight,
   onSetTab,
   onChangeResume,
   onAddResume,
@@ -44,11 +40,15 @@ export function StudioEditPane({
   onShowLicense,
 }: {
   resume: Resume;
-  resumeSnapshot: string;
   careerLibrary: CareerLibrary;
   tab: StudioTab;
   focusRequest: EditorFocusRequest | null;
-  ai: ReturnType<typeof useStudioAiWorkflows>;
+  ai: StudioAi;
+  latestHistoryId: string | null;
+  onUndoApplied: () => void;
+  onFocusHandled: (nonce: number) => void;
+  onCoachBullet: (target: AprTarget, kind?: CoachKind) => void;
+  onEditHighlight: (highlight: Highlight) => void;
   onSetTab: (tab: StudioTab) => void;
   onChangeResume: (next: Resume, meta?: ChangeMeta) => void;
   onAddResume: (next?: Resume) => void;
@@ -69,6 +69,7 @@ export function StudioEditPane({
     ai.busy === "cuts" ||
     ai.busy === "analyze" ||
     ai.busy === "refine" ||
+    ai.busy === "importCleanup" ||
     ai.busy === "login";
 
   const activeProviderReady =
@@ -77,6 +78,42 @@ export function StudioEditPane({
       : (ai.providerStates.find(
           (item) => item.provider === ai.aiSettings.primaryProvider,
         )?.configured ?? ai.aiSettings.primaryProvider === "ollama");
+
+  const busyText =
+    ai.busy === "login"
+      ? "Waiting for GitHub sign-in…"
+      : `Working with ${PROVIDER_LABELS[ai.aiSettings.primaryProvider]}…`;
+
+  // Both lines are always laid out, so a request never changes the height.
+  const shownOnlyIf = (shown: boolean): React.CSSProperties => ({
+    visibility: shown ? "visible" : "hidden",
+  });
+  const footer = (
+    <div className="editor-footer">
+      <div style={shownOnlyIf(aiCancellableBusy)}>
+        <span role="status">{aiCancellableBusy && busyText}</span>
+        {!aiCancellableBusy && <span aria-hidden="true">{busyText}</span>}
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => void ai.cancelActiveRequest()}
+        >
+          Cancel request
+        </button>
+      </div>
+      <div style={shownOnlyIf(!aiCancellableBusy)}>
+        <LockKeyhole size={12} />
+        <span>No account needed to create, save, or export.</span>
+        <button
+          type="button"
+          className="text-button footer-license-btn"
+          onClick={onShowLicense}
+        >
+          Font licenses
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="edit-pane">
@@ -120,239 +157,127 @@ export function StudioEditPane({
           </button>
         ))}
       </div>
-      {aiCancellableBusy && (
-        <div className="ai-active-banner" role="status">
-          <span>
-            <LoaderCircle size={14} className="spin" />
-            {ai.busy === "login"
-              ? "Waiting for GitHub sign-in…"
-              : `Working with ${PROVIDER_LABELS[ai.aiSettings.primaryProvider]}…`}
-          </span>
-          <button
-            type="button"
-            className="button secondary small"
-            onClick={() => void ai.cancelActiveRequest()}
-          >
-            <Square size={11} /> Cancel request
-          </button>
-        </div>
-      )}
-      <div className="editor-scroll">
-        {tab === "content" && (
-          <div role="tabpanel" id="panel-content" aria-labelledby="tab-content">
-            <Editor
-              resume={resume}
-              onChange={onChangeResume}
-              onAi={() => onSetTab("copilot")}
-              onExample={() => onAddResume(exampleResume())}
-              onImportResume={onTriggerResumeImport}
-              onCoachBullet={(target, presetFeedback) => {
-                ai.selectAccomplishment(target, presetFeedback);
-                onSetTab("copilot");
-              }}
-              careerLibrary={careerLibrary}
-              focusRequest={focusRequest}
-              skillGrouping={{
-                providerLabel: PROVIDER_LABELS[ai.aiSettings.primaryProvider],
-                providerReady: activeProviderReady,
-                busy: ai.busy === "skillGroups",
-                consent: ai.skillGroupsConsent,
-                onConsent: ai.setSkillGroupsConsent,
-                onGenerate: () => void ai.generateSkillGroupsForResume(),
-                proposal: ai.skillGroupsSuggestion?.value ?? null,
-                stale:
-                  ai.skillGroupsSuggestion !== null &&
-                  !ai.skillGroupsSourceIsCurrent(ai.skillGroupsSuggestion),
-                onApply: ai.applySkillGroupsSuggestion,
-                onDiscard: () => ai.setSkillGroupsSuggestion(null),
-              }}
-              onSaveExperienceToLibrary={(experienceId) => {
-                try {
-                  onUpdateWorkspace((current) =>
-                    saveExperienceToLibrary(current, resume.id, experienceId),
-                  );
-                  onSetNotice({
-                    kind: "success",
-                    text: "Saved role to your Career Library.",
-                  });
-                } catch (error) {
-                  onReport(error);
-                }
-              }}
-              onPullExperienceFromLibrary={(experienceId) => {
-                onChangeResume(
-                  pullExperienceFromLibrary(
-                    resume,
-                    experienceId,
-                    careerLibrary,
-                  ),
-                );
-                onSetNotice({
-                  kind: "success",
-                  text: "Updated role from your Career Library.",
-                });
-              }}
-              onSaveProjectToLibrary={(projectId) => {
-                try {
-                  onUpdateWorkspace((current) =>
-                    saveProjectToLibrary(current, resume.id, projectId),
-                  );
-                  onSetNotice({
-                    kind: "success",
-                    text: "Saved project to your Career Library.",
-                  });
-                } catch (error) {
-                  onReport(error);
-                }
-              }}
-              onPullProjectFromLibrary={(projectId) => {
-                onChangeResume(
-                  pullProjectFromLibrary(resume, projectId, careerLibrary),
-                );
-                onSetNotice({
-                  kind: "success",
-                  text: "Updated project from your Career Library.",
-                });
-              }}
-            />
-          </div>
-        )}
-        {tab === "copilot" && (
-          <div role="tabpanel" id="panel-copilot" aria-labelledby="tab-copilot">
-            <fieldset
-              className="assistant-fieldset"
-              disabled={
-                ai.busy === "generate" ||
-                ai.busy === "summaryOptions" ||
-                ai.busy === "skillGroups" ||
-                ai.busy === "tailorRole" ||
-                ai.busy === "cuts" ||
-                ai.busy === "analyze" ||
-                ai.busy === "refine"
-              }
-            >
-              <CopilotPanel
-                resume={resume}
-                onChange={onChangeResume}
-                status={ai.copilot}
-                aiSettings={ai.aiSettings}
-                providerStates={ai.providerStates}
-                availableModelsByProvider={ai.availableModelsByProvider}
-                modelsLoading={ai.modelsLoading}
-                modelsError={ai.modelsError}
-                onRefreshModels={(provider, ollamaBaseUrl) =>
-                  void ai.refreshProviderModels(provider, ollamaBaseUrl)
-                }
-                onSaveAiSettings={(next) => void ai.handleSaveAiSettings(next)}
-                onSaveApiKey={(provider, apiKey) =>
-                  void ai.handleSaveApiKey(provider, apiKey)
-                }
-                onClearApiKey={(provider) =>
-                  void ai.handleClearApiKey(provider)
-                }
-                busy={ai.busy}
-                consent={ai.consent}
-                onConsent={ai.setConsent}
-                tailorInstructions={ai.tailorInstructions}
-                onTailorInstructions={ai.changeTailorInstructions}
-                onRefresh={() => void ai.refreshCopilot()}
-                onLogin={() => void ai.login()}
-                onGenerate={() => void ai.generate()}
-                onGenerateSummaryOptions={() => void ai.generateSummary()}
-                summaryOptions={ai.summarySuggestion?.value ?? null}
-                summaryOptionsStale={
-                  ai.summarySuggestion !== null &&
-                  ai.summarySuggestion.source !== resumeSnapshot
-                }
-                onApplySummaryOption={ai.applySummaryOption}
-                onDiscardSummaryOptions={() => ai.setSummarySuggestion(null)}
-                onTailorRole={(entryId) => void ai.tailorRole(entryId)}
-                roleProposal={ai.roleSuggestion?.value ?? null}
-                roleSelection={ai.roleSuggestion?.selection ?? null}
-                onChangeRoleSelection={(selection) =>
-                  ai.setRoleSuggestion((current) =>
-                    current ? { ...current, selection } : null,
-                  )
-                }
-                roleStale={
-                  ai.roleSuggestion !== null &&
-                  ai.roleSuggestion.source !== resumeSnapshot
-                }
-                onApplyRoleProposal={ai.applyRoleProposal}
-                onDiscardRoleProposal={() => ai.setRoleSuggestion(null)}
-                cutTarget={ai.cutTarget}
-                onChangeCutTarget={ai.changeCutTarget}
-                onSuggestCuts={() => void ai.suggestCuts()}
-                cutReview={ai.cutSuggestions}
-                cutsStale={
-                  ai.cutSuggestions !== null &&
-                  ai.cutSuggestions.source !== resumeSnapshot
-                }
-                onChangeCutSelection={(selection) =>
-                  ai.setCutSuggestions((current) =>
-                    current ? { ...current, selection } : null,
-                  )
-                }
-                onCreateTrimmedCopy={onCreateTrimmedCopy}
-                onDiscardCuts={() => ai.setCutSuggestions(null)}
-                proposal={ai.suggestion?.value ?? null}
-                proposalSelection={ai.suggestion?.selection ?? null}
-                onChangeProposalSelection={(selection) =>
-                  ai.setSuggestion((current) =>
-                    current ? { ...current, selection } : null,
-                  )
-                }
-                stale={
-                  ai.suggestion !== null &&
-                  ai.suggestion.source !== resumeSnapshot
-                }
-                onApply={ai.applySuggestions}
-                onDiscard={() => ai.setSuggestion(null)}
-                aprTarget={ai.aprTarget}
-                onSelectApr={ai.selectAccomplishment}
-                aprConsent={ai.aprConsent}
-                onAprConsent={ai.setAprConsent}
-                onAnalyzeApr={() => void ai.analyzeApr()}
-                aprAnalysis={ai.aprSuggestion?.value ?? null}
-                aprStale={
-                  ai.aprSuggestion !== null &&
-                  !ai.aprSourceIsCurrent(ai.aprSuggestion.source)
-                }
-                onApplyApr={ai.applyAprSuggestion}
-                onDiscardApr={ai.resetApr}
-                aprAnswers={ai.aprAnswers}
-                onAprAnswer={ai.changeAprAnswer}
-                aprFeedback={ai.aprFeedback}
-                onAprFeedback={ai.changeAprFeedback}
-                aprRefinementConsent={ai.aprRefinementConsent}
-                onAprRefinementConsent={ai.setAprRefinementConsent}
-                onRefineApr={() => void ai.refineApr()}
-                aprRefinement={ai.aprRefinement?.value ?? null}
-                aprRefinementStale={
-                  ai.aprRefinement !== null &&
-                  !ai.aprRefinementIsCurrent(ai.aprRefinement)
-                }
-                onApplyAprRefinement={ai.applyAprRefinement}
-              />
-            </fieldset>
-          </div>
-        )}
-        {tab === "style" && (
-          <div role="tabpanel" id="panel-style" aria-labelledby="tab-style">
-            <StylePanel resume={resume} onChange={onChangeResume} />
-          </div>
-        )}
-      </div>
-      <div className="editor-footer">
-        <LockKeyhole size={12} /> No account needed to create, save, or export.{" "}
-        <button
-          type="button"
-          className="text-button footer-license-btn"
-          onClick={onShowLicense}
+      {tab === "copilot" ? (
+        <div
+          className="assistant-panel"
+          role="tabpanel"
+          id="panel-copilot"
+          aria-labelledby="tab-copilot"
         >
-          Font licenses
-        </button>
-      </div>
+          <CopilotPanel
+            resume={resume}
+            ai={ai}
+            providerReady={activeProviderReady}
+            latestHistoryId={latestHistoryId}
+            settingsFooter={footer}
+            onChange={onChangeResume}
+            onCreateTrimmedCopy={onCreateTrimmedCopy}
+            onUndoApplied={onUndoApplied}
+            onEditHighlight={onEditHighlight}
+            onOpenContent={() => onSetTab("content")}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="editor-scroll">
+            {tab === "content" && (
+              <div
+                role="tabpanel"
+                id="panel-content"
+                aria-labelledby="tab-content"
+              >
+                <Editor
+                  resume={resume}
+                  onChange={onChangeResume}
+                  onAi={() => {
+                    ai.openTailorTask("summary", "heading");
+                    onSetTab("copilot");
+                  }}
+                  onExample={() => onAddResume(exampleResume())}
+                  onImportResume={onTriggerResumeImport}
+                  onCoachBullet={onCoachBullet}
+                  careerLibrary={careerLibrary}
+                  focusRequest={focusRequest}
+                  onFocusHandled={onFocusHandled}
+                  skillGrouping={{
+                    providerLabel:
+                      PROVIDER_LABELS[ai.aiSettings.primaryProvider],
+                    providerReady: activeProviderReady,
+                    busy: ai.busy === "skillGroups",
+                    consent: ai.skillGroupsConsent,
+                    onConsent: ai.setSkillGroupsConsent,
+                    onGenerate: () => void ai.generateSkillGroupsForResume(),
+                    proposal: ai.skillGroupsSuggestion?.value ?? null,
+                    stale:
+                      ai.skillGroupsSuggestion !== null &&
+                      !ai.skillGroupsSourceIsCurrent(ai.skillGroupsSuggestion),
+                    onApply: ai.applySkillGroupsSuggestion,
+                    onDiscard: () => ai.setSkillGroupsSuggestion(null),
+                  }}
+                  onSaveExperienceToLibrary={(experienceId) => {
+                    try {
+                      onUpdateWorkspace((current) =>
+                        saveExperienceToLibrary(
+                          current,
+                          resume.id,
+                          experienceId,
+                        ),
+                      );
+                      onSetNotice({
+                        kind: "success",
+                        text: "Saved role to your Career Library.",
+                      });
+                    } catch (error) {
+                      onReport(error);
+                    }
+                  }}
+                  onPullExperienceFromLibrary={(experienceId) => {
+                    onChangeResume(
+                      pullExperienceFromLibrary(
+                        resume,
+                        experienceId,
+                        careerLibrary,
+                      ),
+                    );
+                    onSetNotice({
+                      kind: "success",
+                      text: "Updated role from your Career Library.",
+                    });
+                  }}
+                  onSaveProjectToLibrary={(projectId) => {
+                    try {
+                      onUpdateWorkspace((current) =>
+                        saveProjectToLibrary(current, resume.id, projectId),
+                      );
+                      onSetNotice({
+                        kind: "success",
+                        text: "Saved project to your Career Library.",
+                      });
+                    } catch (error) {
+                      onReport(error);
+                    }
+                  }}
+                  onPullProjectFromLibrary={(projectId) => {
+                    onChangeResume(
+                      pullProjectFromLibrary(resume, projectId, careerLibrary),
+                    );
+                    onSetNotice({
+                      kind: "success",
+                      text: "Updated project from your Career Library.",
+                    });
+                  }}
+                />
+              </div>
+            )}
+            {tab === "style" && (
+              <div role="tabpanel" id="panel-style" aria-labelledby="tab-style">
+                <StylePanel resume={resume} onChange={onChangeResume} />
+              </div>
+            )}
+          </div>
+          {footer}
+        </>
+      )}
     </div>
   );
 }

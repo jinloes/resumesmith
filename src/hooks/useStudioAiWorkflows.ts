@@ -1,23 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  applyAprRewrite,
   applyPartialProposal,
   applyRoleTailorProposal,
   applySkillGroupsProposal,
   COPILOT_MODELS,
   defaultAiSettings,
   defaultProposalSelection,
-  normalizeAprAnswers,
+  errorMessage,
   PROVIDER_LABELS,
   selectCutsForPages,
-  validateAprTarget,
   validateProposal,
   type AiProposal,
   type AiSettings,
-  type AprAnalysis,
-  type AprQuestionAnswer,
-  type AprRefinement,
-  type AprTarget,
   type CutProposal,
   type PageTarget,
   type ProposalSelection,
@@ -30,7 +24,6 @@ import {
 } from "../model";
 import {
   aiProviderStatus,
-  analyzeAccomplishment,
   cancelAiRequest,
   clearProviderApiKey,
   copilotStatus,
@@ -41,7 +34,6 @@ import {
   isAiCancelledError,
   listProviderModels,
   loginToCopilot,
-  refineAccomplishment,
   saveAiSettings,
   setProviderApiKey,
   suggestBulletCuts,
@@ -49,13 +41,46 @@ import {
   type CopilotStatus,
   type ProviderCredentialStatus,
 } from "../platform";
-import type { AiBusyKind } from "../components/CopilotPanel";
+import {
+  classifyFailure,
+  failureText,
+  recipientsFor,
+  type AiFailure,
+  type AssistantView,
+  type RequestOwner,
+  type TailorTask,
+} from "../components/copilot/coachModel";
+import type { AiBusyKind } from "../components/copilot/ProposalPrimitives";
+import {
+  barMessage,
+  outdated,
+  useCoachSessions,
+  type RequestMessage,
+} from "./useCoachSessions";
 
 export type StudioNotice = {
   kind: "success" | "error";
   text: string;
   canUndo?: boolean;
+  /** The coaching or tailoring request this is about, if any. */
+  owner?: RequestOwner;
 };
+
+/** Where focus goes once, after a route opens the assistant. */
+export type AssistantFocus = "heading" | "highlightMenu" | "keywords";
+
+export type TailorScreen = "inputs" | "result" | "done";
+
+export const MISSING_FACTS_MESSAGE =
+  "Add some experience, projects, skills, or a draft summary first so the AI has real facts to work with.";
+
+const TAILOR_TASKS: TailorTask[] = ["resume", "summary", "role", "length"];
+
+function forEachTask<T>(value: T): Record<TailorTask, T> {
+  return Object.fromEntries(
+    TAILOR_TASKS.map((task) => [task, value]),
+  ) as Record<TailorTask, T>;
+}
 
 type Suggestion = {
   value: AiProposal;
@@ -82,15 +107,7 @@ type CutSuggestions = {
   source: string;
   selection: boolean[];
 };
-type AprSuggestion = { value: AprAnalysis; source: AprTarget };
-type AprRefinementSuggestion = {
-  value: AprRefinement;
-  source: AprTarget;
-  answers: AprQuestionAnswer[];
-  feedback: string;
-};
-
-function hasDraftFacts(target: Resume): boolean {
+export function hasDraftFacts(target: Resume): boolean {
   return Boolean(
     target.summary.trim() ||
     target.experience.some(
@@ -116,11 +133,15 @@ export function useStudioAiWorkflows({
   resume: Resume | undefined;
   resumeSnapshot: string;
   applyResumeDirect: (next: Resume) => void;
-  recordAiHistory: (previous: Resume) => void;
+  recordAiHistory: (previous: Resume) => string;
   setNotice: (notice: StudioNotice | null) => void;
   report: (error: unknown) => void;
 }) {
   const requestSeq = useRef(0);
+  const inFlight = useRef<{
+    owner: RequestOwner | null;
+    kind: Exclude<AiBusyKind, null>;
+  } | null>(null);
   const resumeSwitches = useRef(0);
   const [aiSettings, setAiSettings] = useState<AiSettings>(() =>
     defaultAiSettings(),
@@ -139,7 +160,27 @@ export function useStudioAiWorkflows({
   >({});
   const [copilot, setCopilot] = useState<CopilotStatus | null>(null);
   const [busy, setBusy] = useState<AiBusyKind>(null);
-  const [consent, setConsent] = useState(false);
+  const [activeOwner, setActiveOwner] = useState<RequestOwner | null>(null);
+  /** What `activeOwner` is doing, which `busy` stops saying during an import. */
+  const [activeKind, setActiveKind] = useState<AiBusyKind>(null);
+  const [assistantView, setAssistantView] = useState<AssistantView>("coach");
+  const [assistantFocus, setAssistantFocus] = useState<AssistantFocus | null>(
+    null,
+  );
+  const [tailorTask, setTailorTask] = useState<TailorTask>("resume");
+  const [tailorRoleId, setTailorRoleId] = useState("");
+  const [tailorScreens, setTailorScreens] = useState(() =>
+    forEachTask<TailorScreen>("inputs"),
+  );
+  const [tailorMessages, setTailorMessages] = useState(() =>
+    forEachTask<RequestMessage | null>(null),
+  );
+  const [tailorApplied, setTailorApplied] = useState<{
+    task: TailorTask;
+    historyId: string;
+    undoable: boolean;
+  } | null>(null);
+  const [summaryChoice, setSummaryChoice] = useState<number | null>(null);
   const [tailorInstructions, setTailorInstructions] = useState("");
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
   const [summarySuggestion, setSummarySuggestion] =
@@ -154,64 +195,134 @@ export function useStudioAiWorkflows({
   const [cutSuggestions, setCutSuggestions] = useState<CutSuggestions | null>(
     null,
   );
-  const [aprTarget, setAprTarget] = useState<AprTarget | null>(null);
-  const [aprConsent, setAprConsent] = useState(false);
-  const [aprSuggestion, setAprSuggestion] = useState<AprSuggestion | null>(
-    null,
-  );
-  const [aprAnswers, setAprAnswers] = useState<string[]>([]);
-  const [aprFeedback, setAprFeedback] = useState("");
-  const [aprRefinementConsent, setAprRefinementConsent] = useState(false);
-  const [aprRefinement, setAprRefinement] =
-    useState<AprRefinementSuggestion | null>(null);
-
-  const clearConsent = useCallback(() => {
-    setConsent(false);
-    setSkillGroupsConsent(false);
-    setAprConsent(false);
-    setAprRefinementConsent(false);
-  }, []);
+  const recipients = recipientsFor(aiSettings);
 
   // Consent covers only the providers it named, so a change of recipients voids it.
-  const recipients = `${aiSettings.primaryProvider}|${aiSettings.verifierEnabled ? aiSettings.verifierProvider : ""}`;
-  const [consentedRecipients, setConsentedRecipients] = useState(recipients);
-  if (recipients !== consentedRecipients) {
-    setConsentedRecipients(recipients);
-    clearConsent();
+  const recipientsKey = `${aiSettings.primaryProvider}|${aiSettings.verifierEnabled ? aiSettings.verifierProvider : ""}`;
+  const [consentedRecipients, setConsentedRecipients] = useState(recipientsKey);
+  if (recipientsKey !== consentedRecipients) {
+    setConsentedRecipients(recipientsKey);
+    setSkillGroupsConsent(false);
+  }
+
+  // Every tailoring request sends the resume, so an edit outdates its message.
+  const [seenSnapshot, setSeenSnapshot] = useState(resumeSnapshot);
+  if (resumeSnapshot !== seenSnapshot) {
+    setSeenSnapshot(resumeSnapshot);
+    setTailorMessages((current) => {
+      const next = { ...current };
+      for (const task of TAILOR_TASKS) next[task] = outdated(next[task]);
+      return next;
+    });
+  }
+
+  const coach = useCoachSessions({
+    resume,
+    provider: aiSettings.primaryProvider,
+    activeSessionId:
+      activeOwner?.type === "coach" ? activeOwner.sessionId : null,
+    startRequest,
+    announce,
+    applyResumeDirect,
+    recordAiHistory,
+    report,
+  });
+
+  function setTailorMessage(task: TailorTask, message: RequestMessage | null) {
+    setTailorMessages((current) => ({ ...current, [task]: message }));
+  }
+
+  function setTailorScreen(task: TailorTask, screen: TailorScreen) {
+    setTailorScreens((current) => ({ ...current, [task]: screen }));
+  }
+
+  function clearFailures(isCleared: (failure: AiFailure) => boolean) {
+    coach.clearFailures(isCleared);
+    setTailorMessages((current) => {
+      const next = { ...current };
+      for (const task of TAILOR_TASKS) {
+        const message = next[task];
+        if (message?.type === "failed" && isCleared(message.failure)) {
+          next[task] = null;
+        }
+      }
+      return next;
+    });
+  }
+
+  /** Whether Review on a notice about this request would show that request. */
+  function canOpenRequest(owner: RequestOwner): boolean {
+    return owner.type === "coach"
+      ? coach.canShowSession(owner.sessionId)
+      : owner.resumeId === resume?.id &&
+          (tailorSources[owner.task] !== null ||
+            tailorMessages[owner.task] !== null);
+  }
+
+  /** Whether this request's failure still stands. Signing in, for one, ends it. */
+  function requestHasFailed(owner: RequestOwner): boolean {
+    return owner.type === "coach"
+      ? coach.hasFailed(owner.sessionId)
+      : owner.resumeId === resume?.id &&
+          tailorMessages[owner.task]?.type === "failed";
+  }
+
+  /** For inputs every task sends, such as the job description. */
+  function clearTailorMessages() {
+    setTailorMessages(forEachTask<RequestMessage | null>(null));
   }
 
   function changeTailorInstructions(value: string) {
     setTailorInstructions(value);
-    setConsent(false);
+    clearTailorMessages();
   }
 
-  function resetApr() {
-    setAprTarget(null);
-    setAprConsent(false);
-    setAprSuggestion(null);
-    setAprAnswers([]);
-    setAprFeedback("");
-    setAprRefinementConsent(false);
-    setAprRefinement(null);
+  function openAssistant(view: AssistantView, focus?: AssistantFocus) {
+    setAssistantView(view);
+    setAssistantFocus(focus ?? null);
   }
 
-  function resetAiTransientForResumeSwitch(clearAprFull = true) {
+  /** Opens a task where it was left, except that keywords are only on its inputs. */
+  function openTailorTask(task: TailorTask, focus: AssistantFocus) {
+    setTailorTask(task);
+    if (tailorScreens[task] === "done") leaveTailorDone();
+    else if (focus === "keywords") setTailorScreen(task, "inputs");
+    openAssistant("tailor", focus);
+  }
+
+  function openRequestOwner(owner: RequestOwner) {
+    if (owner.type === "coach") {
+      coach.openSession(owner.sessionId);
+      openAssistant("coach", "heading");
+      return;
+    }
+    setTailorTask(owner.task);
+    openAssistant("tailor", "heading");
+  }
+
+  function resetAiTransientForResumeSwitch(startOver = true) {
     resumeSwitches.current += 1;
     setSuggestion(null);
     setSummarySuggestion(null);
+    setSummaryChoice(null);
     setSkillGroupsSuggestion(null);
     setSkillGroupsConsent(false);
     setRoleSuggestion(null);
     setCutSuggestions(null);
     setCutTarget(2);
-    setConsent(false);
-    if (clearAprFull) {
-      resetApr();
-    } else {
-      setAprTarget(null);
-      setAprConsent(false);
-      setAprRefinementConsent(false);
+    setTailorScreens(forEachTask<TailorScreen>("inputs"));
+    setTailorMessages(forEachTask<RequestMessage | null>(null));
+    setTailorApplied(null);
+    // Its answer will be dropped, even after coming back, so stop showing it.
+    // Read from the ref: an import can call this from a render before it ended.
+    const running = inFlight.current;
+    if (running?.owner?.type === "tailor") {
+      const abandoned = { ...running.owner, resumeId: "" };
+      inFlight.current = { ...running, owner: abandoned };
+      setActiveOwner(abandoned);
     }
+    coach.handleResumeSwitch(startOver);
+    if (startOver) openAssistant("coach");
   }
 
   const refreshProviderModels = useCallback(
@@ -269,6 +380,16 @@ export function useStudioAiWorkflows({
     }
   }
 
+  /** Leaves a request that started meanwhile showing as running. */
+  function finishBusy(kind: "status" | "settings") {
+    setBusy((current) => (current === kind ? null : current));
+  }
+
+  /** Import cleanup runs outside the request lock, so one can still be running. */
+  function setImportBusy(next: AiBusyKind) {
+    setBusy(next ?? inFlight.current?.kind ?? null);
+  }
+
   async function refreshCopilot() {
     setBusy("status");
     try {
@@ -287,7 +408,7 @@ export function useStudioAiWorkflows({
     } catch (error) {
       report(error);
     } finally {
-      setBusy(null);
+      finishBusy("status");
     }
   }
 
@@ -301,6 +422,8 @@ export function useStudioAiWorkflows({
     try {
       const saved = await saveAiSettings(next);
       setAiSettings(saved);
+      // An earlier failure names the provider that was set then.
+      clearFailures(() => true);
       const providerInfo = await aiProviderStatus();
       setProviderStates(providerInfo.providers);
       if (providerInfo.copilot.version || providerInfo.copilot.available) {
@@ -314,7 +437,7 @@ export function useStudioAiWorkflows({
     } catch (error) {
       report(error);
     } finally {
-      setBusy(null);
+      finishBusy("settings");
     }
   }
 
@@ -322,6 +445,7 @@ export function useStudioAiWorkflows({
     setBusy("settings");
     try {
       await setProviderApiKey(provider, apiKey);
+      clearFailures(() => true);
       const providerInfo = await aiProviderStatus();
       setAiSettings(providerInfo.settings);
       setProviderStates(providerInfo.providers);
@@ -336,7 +460,7 @@ export function useStudioAiWorkflows({
     } catch (error) {
       report(error);
     } finally {
-      setBusy(null);
+      finishBusy("settings");
     }
   }
 
@@ -344,6 +468,7 @@ export function useStudioAiWorkflows({
     setBusy("settings");
     try {
       await clearProviderApiKey(provider);
+      clearFailures(() => true);
       const providerInfo = await aiProviderStatus();
       setAiSettings(providerInfo.settings);
       setProviderStates(providerInfo.providers);
@@ -376,7 +501,7 @@ export function useStudioAiWorkflows({
     } catch (error) {
       report(error);
     } finally {
-      setBusy(null);
+      finishBusy("settings");
     }
   }
 
@@ -391,147 +516,308 @@ export function useStudioAiWorkflows({
     report(error);
   }
 
-  const cancelActiveRequest = useCallback(async () => {
-    requestSeq.current += 1;
-    setBusy(null);
-    clearConsent();
-    await cancelAiRequest();
-    setNotice({
-      kind: "success",
-      text: "AI request cancelled. Your resume has not been changed.",
-    });
-  }, [clearConsent, setNotice]);
-
-  async function login() {
-    requestSeq.current += 1;
-    const seq = requestSeq.current;
-    setBusy("login");
-    try {
-      await loginToCopilot();
-      if (requestSeq.current !== seq) return;
+  /** The shell hides this while the action bar for the same request is on screen. */
+  function announce(
+    owner: RequestOwner,
+    outcome: "ready" | "cancelled" | AiFailure,
+  ) {
+    if (outcome === "ready") {
       setNotice({
         kind: "success",
-        text: "GitHub sign-in completed. You can now request a resume rewrite.",
+        text:
+          owner.type === "coach"
+            ? "Your highlight is ready to review. Your resume has not been changed."
+            : "Your suggestions are ready to review. Your resume has not been changed.",
+        owner,
       });
-      setCopilot(await copilotStatus());
-    } catch (error) {
-      if (requestSeq.current === seq) handleAiError(error);
-    } finally {
-      if (requestSeq.current === seq) setBusy(null);
+    } else if (outcome === "cancelled") {
+      setNotice({
+        kind: "success",
+        text: "AI request cancelled. Your resume has not been changed.",
+        owner,
+      });
+    } else {
+      setNotice({
+        kind: "error",
+        text: failureText(outcome, recipients.primary, false),
+        owner,
+      });
     }
   }
 
-  function startRequest(kind: AiBusyKind) {
+  async function cancelActiveRequest() {
+    const running = inFlight.current?.owner ?? null;
+    // A removed highlight, or tailoring for a resume no longer open, has no
+    // screen to return to.
+    const hasScreen =
+      running?.type === "tailor"
+        ? running.resumeId === resume?.id
+        : running !== null && coach.canShowSession(running.sessionId);
+    const owner = hasScreen ? running : null;
+    requestSeq.current += 1;
+    inFlight.current = null;
+    setBusy(null);
+    setActiveOwner(null);
+    setSkillGroupsConsent(false);
+    if (running?.type === "coach") {
+      coach.setMessage(running.sessionId, { type: "cancelled" });
+    } else if (owner?.type === "tailor") {
+      setTailorMessage(owner.task, { type: "cancelled" });
+    }
+    if (owner) announce(owner, "cancelled");
+    await cancelAiRequest();
+    if (!owner) {
+      setNotice({
+        kind: "success",
+        text: "AI request cancelled. Your resume has not been changed.",
+      });
+    }
+  }
+
+  async function login() {
+    const request = startRequest("login");
+    if (!request) return;
+    try {
+      await loginToCopilot();
+      if (!request.isLatest()) return;
+      clearFailures(({ cause }) => cause === "signIn");
+      setNotice({
+        kind: "success",
+        text: "GitHub sign-in completed. You can now send a request.",
+      });
+      setCopilot(await copilotStatus());
+    } catch (error) {
+      if (request.isLatest()) handleAiError(error);
+    } finally {
+      request.finish();
+    }
+  }
+
+  /** Starts the only AI request allowed at a time, or returns null. */
+  function startRequest(
+    kind: Exclude<AiBusyKind, null>,
+    owner: RequestOwner | null = null,
+  ) {
+    if (inFlight.current) return null;
     requestSeq.current += 1;
     const seq = requestSeq.current;
     const switches = resumeSwitches.current;
+    inFlight.current = { owner, kind };
     setBusy(kind);
+    setActiveOwner(owner);
+    setActiveKind(kind);
     const isLatest = () => requestSeq.current === seq;
     return {
       /** No newer request has started, and this one was not cancelled. */
       isLatest,
       /**
        * Also requires staying on the same resume. Leaving discards the request,
-       * even if the person comes back. APR results are the exception: they stay
-       * visible after a switch, marked out of date.
+       * even if the person comes back. Coach results are the exception: they
+       * are saved with the highlight that asked for them.
        */
       isWanted: () => isLatest() && resumeSwitches.current === switches,
+      finish: () => {
+        if (!isLatest()) return;
+        inFlight.current = null;
+        setBusy((current) => (current === kind ? null : current));
+        setActiveOwner(null);
+      },
     };
   }
 
-  async function generate() {
+  async function runTailorRequest<T>(
+    task: TailorTask,
+    kind: Exclude<AiBusyKind, null>,
+    call: () => Promise<T>,
+    succeed: (value: T) => void,
+  ) {
     if (!resume) return;
-    if (!hasDraftFacts(resume)) {
-      report(
-        new Error(
-          "Add some experience, projects, skills, or a draft summary first so Copilot has real facts to work with.",
-        ),
-      );
-      return;
-    }
-    const source = resumeSnapshot;
-    const request = startRequest("generate");
-    setSuggestion(null);
+    const owner: RequestOwner = { type: "tailor", task, resumeId: resume.id };
+    const request = startRequest(kind, owner);
+    if (!request) return;
+    setTailorTask(task);
+    setTailorMessage(task, null);
     try {
-      const raw = await generateResume(
-        resume,
-        consent,
-        tailorInstructions.trim() || undefined,
-      );
+      const value = await call();
       if (!request.isWanted()) return;
-      const value = validateProposal(raw, resume);
-      setSuggestion({
-        value,
-        source,
-        selection: defaultProposalSelection(resume, value),
-      });
-      setNotice({
-        kind: "success",
-        text: "Your suggestions are ready to review. Your resume has not been changed.",
-      });
+      succeed(value);
+      setTailorScreen(task, "result");
+      announce(owner, "ready");
     } catch (error) {
-      if (request.isWanted()) handleAiError(error);
-    } finally {
-      if (request.isLatest()) {
-        setBusy(null);
-        setConsent(false);
+      if (!request.isWanted()) return;
+      if (isAiCancelledError(error)) {
+        setTailorMessage(task, { type: "cancelled" });
+        announce(owner, "cancelled");
+        return;
       }
+      const failure = classifyFailure(
+        errorMessage(error),
+        aiSettings.primaryProvider,
+      );
+      setTailorMessage(task, { type: "failed", failure });
+      announce(owner, failure);
+    } finally {
+      request.finish();
     }
   }
 
-  async function generateSummary() {
+  /** Called only from a named send button, whose press is the consent. */
+  async function sendTailorRequest(task: TailorTask) {
     if (!resume) return;
-    if (!hasDraftFacts(resume)) {
-      report(
-        new Error(
-          "Add some experience, projects, skills, or a draft summary first so your AI provider has real facts to work with.",
-        ),
-      );
+    if (task !== "role" && !hasDraftFacts(resume)) {
+      report(new Error(MISSING_FACTS_MESSAGE));
       return;
     }
     const source = resumeSnapshot;
-    const request = startRequest("summaryOptions");
-    setSummarySuggestion(null);
-    try {
-      const value = await generateSummaryOptions(
-        resume,
-        consent,
-        tailorInstructions.trim() || undefined,
-      );
-      if (!request.isWanted()) return;
-      setSummarySuggestion({ value, source });
-      setNotice({
-        kind: "success",
-        text: "Three summary angles are ready to review. Your resume has not been changed.",
-      });
-    } catch (error) {
-      if (request.isWanted()) handleAiError(error);
-    } finally {
-      if (request.isLatest()) {
-        setBusy(null);
-        setConsent(false);
+    const feedback = tailorInstructions.trim() || undefined;
+    switch (task) {
+      case "resume":
+        return runTailorRequest(
+          task,
+          "generate",
+          async () =>
+            validateProposal(
+              await generateResume(resume, true, feedback),
+              resume,
+            ),
+          (value) =>
+            setSuggestion({
+              value,
+              source,
+              selection: defaultProposalSelection(resume, value),
+            }),
+        );
+      case "summary":
+        return runTailorRequest(
+          task,
+          "summaryOptions",
+          () => generateSummaryOptions(resume, true, feedback),
+          (value) => {
+            setSummarySuggestion({ value, source });
+            setSummaryChoice(null);
+          },
+        );
+      case "role": {
+        const entryId = selectedTailorRoleId;
+        if (!entryId) return;
+        return runTailorRequest(
+          task,
+          "tailorRole",
+          () => tailorExperienceRole(resume, entryId, true, feedback),
+          (value) =>
+            setRoleSuggestion({
+              value,
+              source,
+              selection: value.bullets.map(() => true),
+            }),
+        );
       }
+      case "length":
+        return runTailorRequest(
+          task,
+          "cuts",
+          () => suggestBulletCuts(resume, true, feedback),
+          (value) =>
+            setCutSuggestions({
+              value,
+              resume,
+              source,
+              selection: selectCutsForPages(resume, value.cuts, cutTarget),
+            }),
+        );
     }
   }
 
-  function applySummaryOption(nextSummary: string) {
-    if (!resume || !summarySuggestion) return;
-    if (resumeSnapshot !== summarySuggestion.source) {
-      report(
-        new Error(
-          "Your resume changed. Generate fresh summary options before applying.",
-        ),
-      );
+  const tailorEntryIds = resume
+    ? [...resume.experience, ...resume.projects].map(({ id }) => id)
+    : [];
+  const selectedTailorRoleId = tailorEntryIds.includes(tailorRoleId)
+    ? tailorRoleId
+    : (tailorEntryIds[0] ?? "");
+
+  const tailorSources: Record<TailorTask, string | null> = {
+    resume: suggestion?.source ?? null,
+    summary: summarySuggestion?.source ?? null,
+    role: roleSuggestion?.source ?? null,
+    length: cutSuggestions?.source ?? null,
+  };
+
+  /** Whether the resume changed since a task's suggestions were made. */
+  function tailorResultIsStale(task: TailorTask): boolean {
+    const source = tailorSources[task];
+    return source !== null && source !== resumeSnapshot;
+  }
+
+  function discardTailorResult(task: TailorTask) {
+    if (task === "resume") setSuggestion(null);
+    if (task === "summary") {
+      setSummarySuggestion(null);
+      setSummaryChoice(null);
+    }
+    if (task === "role") setRoleSuggestion(null);
+    if (task === "length") setCutSuggestions(null);
+    setTailorScreen(task, "inputs");
+    setTailorMessage(task, null);
+  }
+
+  function leaveTailorDone() {
+    if (!tailorApplied) return;
+    discardTailorResult(tailorApplied.task);
+    setTailorApplied(null);
+  }
+
+  function applyTailorResult(task: "resume" | "summary" | "role") {
+    if (!resume || busyWithRequest()) return;
+    if (tailorResultIsStale(task)) {
+      report(new Error("Your resume changed. Ask again for new suggestions."));
       return;
     }
-    recordAiHistory(resume);
-    applyResumeDirect({ ...resume, summary: nextSummary.trim() });
-    setSummarySuggestion(null);
-    setNotice({
-      kind: "success",
-      text: "Summary applied. You can undo this anytime from the toolbar.",
-      canUndo: true,
-    });
+    try {
+      let updated: Resume | null = null;
+      if (task === "resume" && suggestion) {
+        updated = applyPartialProposal(
+          resume,
+          suggestion.value,
+          suggestion.selection,
+        );
+      } else if (task === "role" && roleSuggestion) {
+        updated = applyRoleTailorProposal(
+          resume,
+          roleSuggestion.value,
+          roleSuggestion.selection,
+        );
+      } else if (task === "summary" && summaryChoice !== null) {
+        const option = summarySuggestion?.value.options[summaryChoice];
+        updated = option ? { ...resume, summary: option.summary.trim() } : null;
+      }
+      if (!updated) return;
+      const historyId = recordAiHistory(resume);
+      applyResumeDirect(updated);
+      // Only the latest apply has a finished screen to leave.
+      if (tailorApplied && tailorApplied.task !== task) {
+        discardTailorResult(tailorApplied.task);
+      }
+      setTailorApplied({ task, historyId, undoable: true });
+      setTailorScreen(task, "done");
+    } catch (error) {
+      report(error);
+    }
+  }
+
+  function busyWithRequest(): boolean {
+    return inFlight.current !== null;
+  }
+
+  /** Any undo ends the one offered after applying. Undoing that apply reopens it. */
+  function handleUndone(historyId: string) {
+    coach.handleUndone(historyId);
+    if (!tailorApplied) return;
+    if (tailorApplied.historyId === historyId) {
+      setTailorScreen(tailorApplied.task, "result");
+      setTailorApplied(null);
+    } else {
+      setTailorApplied({ ...tailorApplied, undoable: false });
+    }
   }
 
   function skillsListKey(skills: string[]): string {
@@ -562,6 +848,14 @@ export function useStudioAiWorkflows({
     const resumeId = resume.id;
     const sourceSkillsKey = skillsListKey(resume.skills);
     const request = startRequest("skillGroups");
+    if (!request) {
+      report(
+        new Error(
+          "Another AI request is still running. Wait for it or cancel it, then group your skills.",
+        ),
+      );
+      return;
+    }
     setSkillGroupsSuggestion(null);
     try {
       const value = await generateSkillGroups(
@@ -578,10 +872,8 @@ export function useStudioAiWorkflows({
     } catch (error) {
       if (request.isWanted()) handleAiError(error);
     } finally {
-      if (request.isLatest()) {
-        setBusy(null);
-        setSkillGroupsConsent(false);
-      }
+      if (request.isLatest()) setSkillGroupsConsent(false);
+      request.finish();
     }
   }
 
@@ -614,72 +906,9 @@ export function useStudioAiWorkflows({
     }
   }
 
-  async function tailorRole(entryId: string) {
-    if (!resume) return;
-    const source = resumeSnapshot;
-    const request = startRequest("tailorRole");
-    setRoleSuggestion(null);
-    try {
-      const value = await tailorExperienceRole(
-        resume,
-        entryId,
-        consent,
-        tailorInstructions.trim() || undefined,
-      );
-      if (!request.isWanted()) return;
-      setRoleSuggestion({
-        value,
-        source,
-        selection: value.bullets.map(() => true),
-      });
-      setNotice({
-        kind: "success",
-        text: "Role suggestions are ready to review. Your resume has not been changed.",
-      });
-    } catch (error) {
-      if (request.isWanted()) handleAiError(error);
-    } finally {
-      if (request.isLatest()) {
-        setBusy(null);
-        setConsent(false);
-      }
-    }
-  }
-
-  async function suggestCuts() {
-    if (!resume) return;
-    const source = resumeSnapshot;
-    const request = startRequest("cuts");
-    setCutSuggestions(null);
-    try {
-      const value = await suggestBulletCuts(
-        resume,
-        consent,
-        tailorInstructions.trim() || undefined,
-      );
-      if (!request.isWanted()) return;
-      setCutSuggestions({
-        value,
-        resume,
-        source,
-        selection: selectCutsForPages(resume, value.cuts, cutTarget),
-      });
-      setNotice({
-        kind: "success",
-        text: "Cut suggestions are ready to review. Your resume has not been changed.",
-      });
-    } catch (error) {
-      if (request.isWanted()) handleAiError(error);
-    } finally {
-      if (request.isLatest()) {
-        setBusy(null);
-        setConsent(false);
-      }
-    }
-  }
-
   function changeCutTarget(target: PageTarget) {
     setCutTarget(target);
+    setTailorMessage("length", null);
     setCutSuggestions((current) =>
       current
         ? {
@@ -694,265 +923,9 @@ export function useStudioAiWorkflows({
     );
   }
 
-  function applyRoleProposal() {
-    if (!resume || !roleSuggestion) return;
-    if (resumeSnapshot !== roleSuggestion.source) {
-      report(
-        new Error(
-          "Your resume changed. Regenerate role suggestions before applying.",
-        ),
-      );
-      return;
-    }
-    try {
-      const updated = applyRoleTailorProposal(
-        resume,
-        roleSuggestion.value,
-        roleSuggestion.selection,
-      );
-      recordAiHistory(resume);
-      applyResumeDirect(updated);
-      setRoleSuggestion(null);
-      setNotice({
-        kind: "success",
-        text: "Role suggestions applied. You can undo this anytime from the toolbar.",
-        canUndo: true,
-      });
-    } catch (error) {
-      report(error);
-    }
-  }
-
-  function applySuggestions() {
-    if (!resume || !suggestion) return;
-    if (resumeSnapshot !== suggestion.source) {
-      report(
-        new Error(
-          "Your resume changed. Generate new suggestions before applying.",
-        ),
-      );
-      return;
-    }
-
-    try {
-      const updated = applyPartialProposal(
-        resume,
-        suggestion.value,
-        suggestion.selection,
-      );
-      recordAiHistory(resume);
-      applyResumeDirect(updated);
-      setSuggestion(null);
-      setNotice({
-        kind: "success",
-        text: "Suggestions applied. You can undo this anytime from the toolbar.",
-        canUndo: true,
-      });
-    } catch (error) {
-      report(error);
-    }
-  }
-
-  function selectAccomplishment(target: AprTarget, presetFeedback?: string) {
-    setAprTarget(target);
-    setAprConsent(false);
-    setAprSuggestion(null);
-    setAprAnswers([]);
-    setAprFeedback(presetFeedback ?? "");
-    setAprRefinementConsent(false);
-    setAprRefinement(null);
-  }
-
-  function aprSourceIsCurrent(source: AprTarget): boolean {
-    if (!resume) return false;
-    try {
-      validateAprTarget(source, resume);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  function currentAprAnswers(): AprQuestionAnswer[] {
-    if (!aprSuggestion) return [];
-    return normalizeAprAnswers(aprSuggestion.value.questions, aprAnswers);
-  }
-
-  function changeAprAnswer(index: number, value: string) {
-    setAprAnswers((current) =>
-      current.map((answer, answerIndex) =>
-        answerIndex === index ? value : answer,
-      ),
-    );
-    setAprRefinementConsent(false);
-  }
-
-  function changeAprFeedback(value: string) {
-    setAprFeedback(value);
-    setAprRefinementConsent(false);
-  }
-
-  function aprRefinementIsCurrent(
-    refinement: AprRefinementSuggestion,
-  ): boolean {
-    return (
-      aprSourceIsCurrent(refinement.source) &&
-      JSON.stringify(currentAprAnswers()) ===
-        JSON.stringify(refinement.answers) &&
-      aprFeedback.trim() === refinement.feedback
-    );
-  }
-
-  async function analyzeApr() {
-    if (!resume || !aprTarget) return;
-    if (!aprSourceIsCurrent(aprTarget)) {
-      setAprConsent(false);
-      report(
-        new Error(
-          "This accomplishment changed. Select it again before sending it to Copilot.",
-        ),
-      );
-      return;
-    }
-    const request = startRequest("analyze");
-    setAprSuggestion(null);
-    try {
-      const value = await analyzeAccomplishment(aprTarget, aprConsent);
-      if (!request.isLatest()) return;
-      setAprSuggestion({ value, source: aprTarget });
-      setAprAnswers(value.questions.map(() => ""));
-      setAprRefinementConsent(false);
-      setAprRefinement(null);
-      setNotice({
-        kind: "success",
-        text: "Your APR analysis is ready to review. Your resume has not been changed.",
-      });
-    } catch (error) {
-      if (request.isLatest()) handleAiError(error);
-    } finally {
-      if (request.isLatest()) {
-        setBusy(null);
-        setAprConsent(false);
-      }
-    }
-  }
-
-  async function refineApr() {
-    if (!aprSuggestion) return;
-    if (!aprSourceIsCurrent(aprSuggestion.source)) {
-      setAprRefinementConsent(false);
-      report(
-        new Error(
-          "This accomplishment changed. Analyze it again before refining.",
-        ),
-      );
-      return;
-    }
-    const answers = currentAprAnswers();
-    const trimmedFeedback = aprFeedback.trim();
-    if (!answers.length && !trimmedFeedback) {
-      setAprRefinementConsent(false);
-      report(
-        new Error(
-          "Answer at least one APR question or enter refinement feedback before refining.",
-        ),
-      );
-      return;
-    }
-    const currentRewrite =
-      aprRefinement?.value.rewrite ?? aprSuggestion.value.rewrite;
-    const request = startRequest("refine");
-    try {
-      const value = await refineAccomplishment(
-        aprSuggestion.source,
-        aprSuggestion.value.questions,
-        answers,
-        aprRefinementConsent,
-        trimmedFeedback || undefined,
-        currentRewrite,
-      );
-      if (!request.isLatest()) return;
-      setAprRefinement({
-        value,
-        source: aprSuggestion.source,
-        answers,
-        feedback: trimmedFeedback,
-      });
-      setNotice({
-        kind: "success",
-        text: "Your refined rewrite is ready to review. Your resume has not been changed.",
-      });
-    } catch (error) {
-      if (request.isLatest()) handleAiError(error);
-    } finally {
-      if (request.isLatest()) {
-        setBusy(null);
-        setAprRefinementConsent(false);
-      }
-    }
-  }
-
-  function applyAprSuggestion() {
-    if (!resume || !aprSuggestion) return;
-    if (!aprSourceIsCurrent(aprSuggestion.source)) {
-      report(
-        new Error(
-          "This accomplishment changed. Analyze it again before applying.",
-        ),
-      );
-      return;
-    }
-    const rewrite = aprSuggestion.value.rewrite;
-    try {
-      const updated = applyAprRewrite(
-        resume,
-        aprSuggestion.source,
-        rewrite ?? "",
-      );
-      recordAiHistory(resume);
-      applyResumeDirect(updated);
-      resetApr();
-      setNotice({
-        kind: "success",
-        text: "APR rewrite applied to one accomplishment. You can undo this anytime.",
-        canUndo: true,
-      });
-    } catch (error) {
-      report(error);
-    }
-  }
-
-  function applyAprRefinement() {
-    if (!resume || !aprRefinement) return;
-    if (!aprRefinementIsCurrent(aprRefinement)) {
-      report(
-        new Error(
-          "This accomplishment or its answers changed. Refine it again before applying.",
-        ),
-      );
-      return;
-    }
-    try {
-      const updated = applyAprRewrite(
-        resume,
-        aprRefinement.source,
-        aprRefinement.value.rewrite,
-      );
-      recordAiHistory(resume);
-      applyResumeDirect(updated);
-      resetApr();
-      setNotice({
-        kind: "success",
-        text: "Refined APR rewrite applied to one accomplishment. You can undo this anytime.",
-        canUndo: true,
-      });
-    } catch (error) {
-      report(error);
-    }
-  }
-
   return {
     aiSettings,
+    recipients,
     providerStates,
     availableModelsByProvider,
     modelsLoading,
@@ -960,15 +933,72 @@ export function useStudioAiWorkflows({
     refreshProviderModels,
     copilot,
     busy,
-    setBusy,
-    consent,
-    setConsent,
-    tailorInstructions,
-    changeTailorInstructions,
-    suggestion,
-    setSuggestion,
-    summarySuggestion,
-    setSummarySuggestion,
+    setImportBusy,
+    activeOwner,
+    activeKind,
+    /** Whether a request holds every bar. Sign-in has its own message there. */
+    isRequestRunning:
+      activeOwner !== null ||
+      busy === "skillGroups" ||
+      busy === "importCleanup",
+    assistantView,
+    assistantFocus,
+    openAssistant,
+    openTailorTask,
+    openRequestOwner,
+    canOpenRequest,
+    requestHasFailed,
+    clearAssistantFocus: () => setAssistantFocus(null),
+    coach,
+    tailor: {
+      task: tailorTask,
+      screen: tailorScreens[tailorTask],
+      message: barMessage(tailorMessages[tailorTask]),
+      stale: tailorResultIsStale(tailorTask),
+      hasResult: tailorSources[tailorTask] !== null,
+      hasWaitingResult: TAILOR_TASKS.some(
+        (task) => tailorSources[task] !== null && tailorApplied?.task !== task,
+      ),
+      applied: tailorApplied,
+      instructions: tailorInstructions,
+      roleId: selectedTailorRoleId,
+      suggestion,
+      summarySuggestion,
+      summaryChoice,
+      roleSuggestion,
+      cutSuggestions,
+      cutTarget,
+      selectTask: (task: TailorTask) => {
+        if (tailorScreens[task] === "done") leaveTailorDone();
+        setTailorTask(task);
+      },
+      showScreen: (screen: TailorScreen) => setTailorScreen(tailorTask, screen),
+      clearMessage: () => setTailorMessage(tailorTask, null),
+      clearAllMessages: clearTailorMessages,
+      changeInstructions: changeTailorInstructions,
+      selectRole: (id: string) => {
+        setTailorRoleId(id);
+        setTailorMessage("role", null);
+      },
+      changeCutTarget,
+      chooseSummary: setSummaryChoice,
+      changeSelection: (selection: ProposalSelection) =>
+        setSuggestion((current) =>
+          current ? { ...current, selection } : null,
+        ),
+      changeRoleSelection: (selection: boolean[]) =>
+        setRoleSuggestion((current) =>
+          current ? { ...current, selection } : null,
+        ),
+      changeCutSelection: (selection: boolean[]) =>
+        setCutSuggestions((current) =>
+          current ? { ...current, selection } : null,
+        ),
+      send: () => sendTailorRequest(tailorTask),
+      discard: () => discardTailorResult(tailorTask),
+      startOver: leaveTailorDone,
+      apply: applyTailorResult,
+    },
     skillGroupsConsent,
     setSkillGroupsConsent,
     skillGroupsSuggestion,
@@ -976,24 +1006,6 @@ export function useStudioAiWorkflows({
     skillGroupsSourceIsCurrent,
     generateSkillGroupsForResume,
     applySkillGroupsSuggestion,
-    roleSuggestion,
-    setRoleSuggestion,
-    cutTarget,
-    changeCutTarget,
-    cutSuggestions,
-    setCutSuggestions,
-    suggestCuts,
-    aprTarget,
-    aprConsent,
-    setAprConsent,
-    aprSuggestion,
-    aprAnswers,
-    aprFeedback,
-    changeAprFeedback,
-    aprRefinementConsent,
-    setAprRefinementConsent,
-    aprRefinement,
-    resetApr,
     resetAiTransientForResumeSwitch,
     cancelActiveRequest,
     refreshCopilot,
@@ -1001,19 +1013,9 @@ export function useStudioAiWorkflows({
     handleSaveApiKey,
     handleClearApiKey,
     login,
-    generate,
-    generateSummary,
-    applySummaryOption,
-    tailorRole,
-    applyRoleProposal,
-    applySuggestions,
-    selectAccomplishment,
-    aprSourceIsCurrent,
-    changeAprAnswer,
-    aprRefinementIsCurrent,
-    analyzeApr,
-    refineApr,
-    applyAprSuggestion,
-    applyAprRefinement,
+    handleUndone,
   };
 }
+
+export type StudioAi = ReturnType<typeof useStudioAiWorkflows>;
+export type TailorController = StudioAi["tailor"];

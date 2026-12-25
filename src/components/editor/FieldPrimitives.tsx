@@ -13,6 +13,8 @@ import type { SectionKey } from "../../model";
 export type EditorFocusRequest = {
   section: SectionKey | "basics";
   entryId?: string;
+  /** Focuses this highlight's text box instead of the entry's first field. */
+  bulletIndex?: number;
   nonce: number;
 };
 

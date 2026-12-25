@@ -1,4 +1,4 @@
-import { CheckCheck, CheckSquare, Sparkles, Square, X } from "lucide-react";
+import { CheckSquare, Square } from "lucide-react";
 import {
   PROVIDER_LABELS,
   type AiProposal,
@@ -7,519 +7,314 @@ import {
   type RoleTailorProposal,
   type SummaryOptionsProposal,
 } from "../../model";
+import { countSelected } from "./coachModel";
 import {
   DiffView,
   findGroundingItem,
   GroundingBadge,
-  type AiBusyKind,
 } from "./ProposalPrimitives";
 
-export type RoleEntryOption = {
-  id: string;
-  label: string;
-  bullets: string[];
-};
+function IncludeToggle({
+  included,
+  name,
+  onToggle,
+}: {
+  included: boolean;
+  name: string;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="coach-include">
+      <button
+        type="button"
+        className="pill-toggle"
+        aria-pressed={included}
+        aria-label={name}
+        onClick={onToggle}
+      >
+        {included ? <CheckSquare size={12} /> : <Square size={12} />} Include
+      </button>
+      {!included && <span>Keeping original</span>}
+    </div>
+  );
+}
 
-export function RewriteProposalsSection({
+function CheckedBy({ proposal }: { proposal: AiProposal }) {
+  if (!proposal.verification) return null;
+  return (
+    <p className="coach-note">
+      Facts checked by {PROVIDER_LABELS[proposal.verification.provider]} (
+      {proposal.verification.model}).
+    </p>
+  );
+}
+
+function HighlightChanges({
+  original,
+  proposed,
+  isIncluded,
+  toggleName,
+  grounding,
+  onToggle,
+}: {
+  original: string[];
+  proposed: string[];
+  isIncluded: (index: number) => boolean;
+  toggleName: (index: number) => string;
+  grounding: (index: number) => React.ReactNode;
+  onToggle: (index: number) => void;
+}) {
+  return (
+    <ul className="proposal-diff-list">
+      {proposed.map((text, index) => {
+        const included = isIncluded(index);
+        return (
+          <li key={index}>
+            <DiffView original={original[index] ?? ""} proposed={text} />
+            {grounding(index)}
+            <IncludeToggle
+              included={included}
+              name={toggleName(index)}
+              onToggle={() => onToggle(index)}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function WholeResumeResult({
   resume,
-  busy,
-  roleEntries,
-  summaryOptions,
-  summaryOptionsStale,
-  onApplySummaryOption,
-  onDiscardSummaryOptions,
-  roleProposal,
-  roleSelection,
-  onChangeRoleSelection,
-  roleStale,
-  onApplyRoleProposal,
-  onDiscardRoleProposal,
   proposal,
-  proposalSelection,
-  onChangeProposalSelection,
-  stale,
-  onApply,
-  onDiscard,
+  selection,
+  onChangeSelection,
 }: {
   resume: Resume;
-  busy: AiBusyKind;
-  roleEntries: RoleEntryOption[];
-  summaryOptions?: SummaryOptionsProposal | null;
-  summaryOptionsStale?: boolean;
-  onApplySummaryOption?: (summary: string) => void;
-  onDiscardSummaryOptions?: () => void;
-  roleProposal?: RoleTailorProposal | null;
-  roleSelection?: boolean[] | null;
-  onChangeRoleSelection?: (next: boolean[]) => void;
-  roleStale?: boolean;
-  onApplyRoleProposal?: () => void;
-  onDiscardRoleProposal?: () => void;
-  proposal: AiProposal | null;
-  proposalSelection: ProposalSelection | null;
-  onChangeProposalSelection: (next: ProposalSelection) => void;
-  stale: boolean;
-  onApply: () => void;
-  onDiscard: () => void;
+  proposal: AiProposal;
+  selection: ProposalSelection;
+  onChangeSelection: (next: ProposalSelection) => void;
 }) {
-  const toggleBulletSelection = (
+  const { selected, total } = countSelected(selection);
+
+  const toggle = (
     kind: "experienceBullets" | "projectBullets",
     entryId: string,
     index: number,
   ) => {
-    if (!proposalSelection) return;
-    const current = proposalSelection[kind][entryId] ?? [];
-    const nextFlags = [...current];
-    nextFlags[index] = !(nextFlags[index] ?? true);
-    onChangeProposalSelection({
-      ...proposalSelection,
-      [kind]: {
-        ...proposalSelection[kind],
-        [entryId]: nextFlags,
-      },
+    const flags = [...(selection[kind][entryId] ?? [])];
+    flags[index] = !(flags[index] ?? true);
+    onChangeSelection({
+      ...selection,
+      [kind]: { ...selection[kind], [entryId]: flags },
     });
   };
-
-  const anyProposalItemSelected = proposalSelection
-    ? proposalSelection.summary ||
-      Object.values(proposalSelection.experienceBullets).some((arr) =>
-        arr.some(Boolean),
-      ) ||
-      Object.values(proposalSelection.projectBullets).some((arr) =>
-        arr.some(Boolean),
-      )
-    : true;
-
-  const proposalCounts = (() => {
-    if (!proposalSelection) return { selected: 0, total: 0 };
-    const allFlags = [
-      proposalSelection.summary,
-      ...Object.values(proposalSelection.experienceBullets).flat(),
-      ...Object.values(proposalSelection.projectBullets).flat(),
-    ];
-    return {
-      selected: allFlags.filter(Boolean).length,
-      total: allFlags.length,
-    };
-  })();
-
-  const setAllProposalSelection = (value: boolean) => {
-    if (!proposalSelection) return;
-    const mapRecord = (rec: Record<string, boolean[]>) =>
+  const setAll = (value: boolean) => {
+    const mapAll = (record: Record<string, boolean[]>) =>
       Object.fromEntries(
-        Object.entries(rec).map(([id, flags]) => [id, flags.map(() => value)]),
+        Object.entries(record).map(([id, flags]) => [
+          id,
+          flags.map(() => value),
+        ]),
       );
-    onChangeProposalSelection({
+    onChangeSelection({
       summary: value,
-      experienceBullets: mapRecord(proposalSelection.experienceBullets),
-      projectBullets: mapRecord(proposalSelection.projectBullets),
+      experienceBullets: mapAll(selection.experienceBullets),
+      projectBullets: mapAll(selection.projectBullets),
     });
   };
+
+  const groups = [
+    ...proposal.experience.map((entry) => {
+      const original = resume.experience.find(({ id }) => id === entry.id);
+      return {
+        entry,
+        kind: "experienceBullets" as const,
+        key: "experience",
+        title: original?.role || "Experience",
+        toggleTitle: original?.role || "experience",
+        original: original?.bullets ?? [],
+      };
+    }),
+    ...(proposal.projects ?? []).map((entry) => {
+      const original = resume.projects.find(({ id }) => id === entry.id);
+      return {
+        entry,
+        kind: "projectBullets" as const,
+        key: "project",
+        title: original?.name || "Project",
+        toggleTitle: original?.name || "project",
+        original: original?.bullets ?? [],
+      };
+    }),
+  ];
 
   return (
-    <>
-      {summaryOptions && (
-        <section className="proposal-card" aria-label="Summary options">
-          <div className="card-heading">
-            <strong>
-              <Sparkles size={16} /> Summary angles
-            </strong>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Discard summary options"
-              onClick={onDiscardSummaryOptions}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          {summaryOptionsStale && (
-            <p className="inline-error">
-              This resume changed after generation. Generate fresh summary
-              options before applying.
-            </p>
-          )}
-          {summaryOptions.verificationWarning && (
-            <p className="inline-error">{summaryOptions.verificationWarning}</p>
-          )}
-          <div className="summary-options-list">
-            {summaryOptions.options.map((opt, idx) => (
-              <div className="summary-option-item" key={idx}>
-                <div className="proposal-item-header">
-                  <h3>{opt.label}</h3>
-                  <button
-                    type="button"
-                    className="button secondary small"
-                    disabled={Boolean(summaryOptionsStale) || Boolean(busy)}
-                    onClick={() => onApplySummaryOption?.(opt.summary)}
-                  >
-                    <CheckCheck size={13} /> Use summary
-                  </button>
-                </div>
-                <p className="proposal-text">{opt.summary}</p>
-                <GroundingBadge
-                  item={findGroundingItem(
-                    summaryOptions.verification,
-                    `option:${idx}`,
-                  )}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
+    <section aria-label="Suggested rewrite">
+      <p className="coach-text">
+        Check every claim. Turn off anything you want to keep as it is.
+      </p>
+      <CheckedBy proposal={proposal} />
+      {proposal.verificationWarning && (
+        <p className="inline-error">{proposal.verificationWarning}</p>
       )}
-
-      {roleProposal && (
-        <section className="proposal-card" aria-label="Role suggestions">
-          <div className="card-heading">
-            <strong>
-              <Sparkles size={16} /> Suggested role highlights
-            </strong>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Discard role suggestions"
-              onClick={onDiscardRoleProposal}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          {roleProposal.verificationWarning && (
-            <p className="inline-error">{roleProposal.verificationWarning}</p>
-          )}
-          {(() => {
-            const origBullets =
-              roleEntries.find((r) => r.id === roleProposal.entryId)?.bullets ??
-              [];
-            const maxLen = Math.max(
-              origBullets.length,
-              roleProposal.bullets.length,
-            );
-            return (
-              <ul className="proposal-diff-list">
-                {Array.from({ length: maxLen }, (_, idx) => {
-                  const included = roleSelection?.[idx] ?? true;
-                  return (
-                    <li
-                      key={idx}
-                      className={included ? "" : "excluded-suggestion"}
-                    >
-                      <div className="proposal-bullet-row">
-                        <div>
-                          <DiffView
-                            original={origBullets[idx] ?? ""}
-                            proposed={roleProposal.bullets[idx] ?? ""}
-                          />
-                          <GroundingBadge
-                            item={findGroundingItem(
-                              roleProposal.verification,
-                              `bullet:${idx}`,
-                            )}
-                          />
-                        </div>
-                        {roleSelection && onChangeRoleSelection && (
-                          <button
-                            type="button"
-                            className="pill-toggle"
-                            aria-pressed={included}
-                            aria-label={`Include tailored highlight ${idx + 1}`}
-                            onClick={() => {
-                              const next = [...roleSelection];
-                              next[idx] = !included;
-                              onChangeRoleSelection(next);
-                            }}
-                          >
-                            {included ? (
-                              <>
-                                <CheckSquare size={12} /> Included
-                              </>
-                            ) : (
-                              <>
-                                <Square size={12} /> Keep original
-                              </>
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            );
-          })()}
-          {roleStale && (
-            <p className="inline-error">
-              This resume changed after generation. Regenerate role suggestions
-              before applying.
-            </p>
-          )}
+      {total > 1 && (
+        <div className="coach-row">
           <button
             type="button"
-            className="button primary"
-            disabled={
-              Boolean(roleStale) ||
-              Boolean(busy) ||
-              (roleSelection ? !roleSelection.some(Boolean) : false)
+            className="coach-link"
+            disabled={selected === total}
+            onClick={() => setAll(true)}
+          >
+            Select all
+          </button>
+          <button
+            type="button"
+            className="coach-link"
+            disabled={selected === 0}
+            onClick={() => setAll(false)}
+          >
+            Keep all original
+          </button>
+        </div>
+      )}
+      <h4>Summary</h4>
+      <div>
+        <p className="proposal-text">
+          {proposal.summary ? (
+            <DiffView original={resume.summary} proposed={proposal.summary} />
+          ) : (
+            "(No summary suggested)"
+          )}
+        </p>
+        <GroundingBadge
+          item={findGroundingItem(proposal.verification, "summary")}
+        />
+        <IncludeToggle
+          included={selection.summary}
+          name="Include summary suggestion"
+          onToggle={() =>
+            onChangeSelection({ ...selection, summary: !selection.summary })
+          }
+        />
+      </div>
+      {groups.map(({ entry, kind, key, title, toggleTitle, original }) => (
+        <div key={`${key}:${entry.id}`}>
+          <h4>{title}</h4>
+          <HighlightChanges
+            original={original}
+            proposed={entry.bullets}
+            isIncluded={(index) => selection[kind][entry.id]?.[index] ?? true}
+            toggleName={(index) =>
+              `Include suggestion for ${toggleTitle} highlight ${index + 1}`
             }
-            onClick={onApplyRoleProposal}
-          >
-            <CheckCheck size={16} /> Apply role suggestions
-          </button>
-        </section>
-      )}
-
-      {proposal && (
-        <section className="proposal-card" aria-label="Copilot suggestions">
-          <div className="card-heading">
-            <strong>
-              <Sparkles size={16} /> Your suggested rewrite
-            </strong>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Discard suggestions"
-              onClick={onDiscard}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <p className="fine-print">
-            Check every claim before applying. Toggle individual items to keep
-            your original wording wherever you prefer.
-          </p>
-          {proposal.verification && (
-            <p className="fine-print">
-              Factual grounding audited by{" "}
-              <strong>
-                {PROVIDER_LABELS[proposal.verification.provider]} ·{" "}
-                {proposal.verification.model}
-              </strong>
-              .
-            </p>
-          )}
-          {proposal.verificationWarning && (
-            <p className="inline-error">{proposal.verificationWarning}</p>
-          )}
-          {proposalSelection && proposalCounts.total > 1 && (
-            <div className="proposal-bulk-bar">
-              <span className="proposal-bulk-count">
-                {proposalCounts.selected} of {proposalCounts.total} suggestions
-                selected
-              </span>
-              <div className="proposal-bulk-actions">
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={proposalCounts.selected === proposalCounts.total}
-                  onClick={() => setAllProposalSelection(true)}
-                >
-                  Select all
-                </button>
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={proposalCounts.selected === 0}
-                  onClick={() => setAllProposalSelection(false)}
-                >
-                  Keep all original
-                </button>
-              </div>
-            </div>
-          )}
-          <div className="proposal-item-header">
-            <h3>Summary</h3>
-            {proposalSelection && (
-              <button
-                type="button"
-                className="pill-toggle"
-                aria-pressed={proposalSelection.summary}
-                aria-label="Include summary suggestion"
-                onClick={() =>
-                  onChangeProposalSelection({
-                    ...proposalSelection,
-                    summary: !proposalSelection.summary,
-                  })
-                }
-              >
-                {proposalSelection.summary ? (
-                  <>
-                    <CheckSquare size={12} /> Included
-                  </>
-                ) : (
-                  <>
-                    <Square size={12} /> Keep original
-                  </>
+            grounding={(index) => (
+              <GroundingBadge
+                item={findGroundingItem(
+                  proposal.verification,
+                  `${key}:${entry.id}:${index}`,
                 )}
-              </button>
+              />
             )}
-          </div>
-          <p className="proposal-text">
-            {proposal.summary ? (
-              <DiffView original={resume.summary} proposed={proposal.summary} />
-            ) : (
-              "(No summary suggested)"
-            )}
-          </p>
-          <GroundingBadge
-            item={findGroundingItem(proposal.verification, "summary")}
+            onToggle={(index) => toggle(kind, entry.id, index)}
           />
-          {proposal.experience.map((entry) => {
-            const originalEntry = resume.experience.find(
-              (original) => original.id === entry.id,
-            );
-            const maxLen = Math.max(
-              originalEntry?.bullets.length ?? 0,
-              entry.bullets.length,
-            );
-            return (
-              <div key={entry.id}>
-                <h3>{originalEntry?.role || "Experience"}</h3>
-                <ul className="proposal-diff-list">
-                  {Array.from({ length: maxLen }, (_, index) => {
-                    const origText = originalEntry?.bullets[index] ?? "";
-                    const propText = entry.bullets[index] ?? "";
-                    const included =
-                      proposalSelection?.experienceBullets[entry.id]?.[index] ??
-                      true;
-                    return (
-                      <li
-                        key={index}
-                        className={included ? "" : "excluded-suggestion"}
-                      >
-                        <div className="proposal-bullet-row">
-                          <div>
-                            <DiffView original={origText} proposed={propText} />
-                            <GroundingBadge
-                              item={findGroundingItem(
-                                proposal.verification,
-                                `experience:${entry.id}:${index}`,
-                              )}
-                            />
-                          </div>
-                          {proposalSelection && (
-                            <button
-                              type="button"
-                              className="pill-toggle"
-                              aria-pressed={included}
-                              aria-label={`Include suggestion for ${originalEntry?.role || "experience"} highlight ${index + 1}`}
-                              onClick={() =>
-                                toggleBulletSelection(
-                                  "experienceBullets",
-                                  entry.id,
-                                  index,
-                                )
-                              }
-                            >
-                              {included ? (
-                                <>
-                                  <CheckSquare size={12} /> Included
-                                </>
-                              ) : (
-                                <>
-                                  <Square size={12} /> Keep original
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-          {(proposal.projects ?? []).map((entry) => {
-            const originalProj = resume.projects.find(
-              (original) => original.id === entry.id,
-            );
-            const maxLen = Math.max(
-              originalProj?.bullets.length ?? 0,
-              entry.bullets.length,
-            );
-            return (
-              <div key={entry.id}>
-                <h3>{originalProj?.name || "Project"}</h3>
-                <ul className="proposal-diff-list">
-                  {Array.from({ length: maxLen }, (_, index) => {
-                    const origText = originalProj?.bullets[index] ?? "";
-                    const propText = entry.bullets[index] ?? "";
-                    const included =
-                      proposalSelection?.projectBullets[entry.id]?.[index] ??
-                      true;
-                    return (
-                      <li
-                        key={index}
-                        className={included ? "" : "excluded-suggestion"}
-                      >
-                        <div className="proposal-bullet-row">
-                          <div>
-                            <DiffView original={origText} proposed={propText} />
-                            <GroundingBadge
-                              item={findGroundingItem(
-                                proposal.verification,
-                                `project:${entry.id}:${index}`,
-                              )}
-                            />
-                          </div>
-                          {proposalSelection && (
-                            <button
-                              type="button"
-                              className="pill-toggle"
-                              aria-pressed={included}
-                              aria-label={`Include suggestion for ${originalProj?.name || "project"} highlight ${index + 1}`}
-                              onClick={() =>
-                                toggleBulletSelection(
-                                  "projectBullets",
-                                  entry.id,
-                                  index,
-                                )
-                              }
-                            >
-                              {included ? (
-                                <>
-                                  <CheckSquare size={12} /> Included
-                                </>
-                              ) : (
-                                <>
-                                  <Square size={12} /> Keep original
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-          {proposal.notes.length > 0 && (
-            <div className="proposal-notes">
-              <h3>Things to consider</h3>
-              <ul>
-                {proposal.notes.map((note, index) => (
-                  <li key={index}>{note}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {stale && (
-            <p className="inline-error">
-              This resume changed after generation. Generate fresh suggestions
-              to avoid replacing newer work.
-            </p>
-          )}
-          <button
-            type="button"
-            className="button primary"
-            disabled={stale || Boolean(busy) || !anyProposalItemSelected}
-            onClick={onApply}
-          >
-            <CheckCheck size={16} /> Apply reviewed suggestions
-          </button>
-        </section>
+        </div>
+      ))}
+      {proposal.notes.length > 0 && (
+        <div className="proposal-notes">
+          <h4>Things to consider</h4>
+          <ul>
+            {proposal.notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
+        </div>
       )}
-    </>
+    </section>
+  );
+}
+
+export function SummaryResult({
+  proposal,
+  choice,
+  disabled,
+  onChoose,
+}: {
+  proposal: SummaryOptionsProposal;
+  choice: number | null;
+  disabled: boolean;
+  onChoose: (index: number) => void;
+}) {
+  return (
+    <section aria-label="Summary options">
+      {proposal.verificationWarning && (
+        <p className="inline-error">{proposal.verificationWarning}</p>
+      )}
+      <fieldset className="coach-choices">
+        <legend className="visually-hidden">Choose a summary</legend>
+        {proposal.options.map((option, index) => (
+          <div key={index} className="coach-choice">
+            <label>
+              <input
+                type="radio"
+                name="summary-choice"
+                checked={choice === index}
+                disabled={disabled}
+                onChange={() => onChoose(index)}
+              />
+              <span>
+                <strong>{option.label}</strong>
+                <span className="coach-choice-text">{option.summary}</span>
+              </span>
+            </label>
+            <GroundingBadge
+              item={findGroundingItem(proposal.verification, `option:${index}`)}
+            />
+          </div>
+        ))}
+      </fieldset>
+    </section>
+  );
+}
+
+export function RoleResult({
+  name,
+  original,
+  proposal,
+  selection,
+  onChangeSelection,
+}: {
+  name: string;
+  original: string[];
+  proposal: RoleTailorProposal;
+  selection: boolean[];
+  onChangeSelection: (next: boolean[]) => void;
+}) {
+  return (
+    <section aria-label="Role suggestions">
+      <p className="coach-label">{name}</p>
+      <p className="coach-text">
+        Check every claim. Turn off anything you want to keep as it is.
+      </p>
+      {proposal.verificationWarning && (
+        <p className="inline-error">{proposal.verificationWarning}</p>
+      )}
+      <HighlightChanges
+        original={original}
+        proposed={proposal.bullets}
+        isIncluded={(index) => selection[index] ?? true}
+        toggleName={(index) => `Include tailored highlight ${index + 1}`}
+        grounding={(index) => (
+          <GroundingBadge
+            item={findGroundingItem(proposal.verification, `bullet:${index}`)}
+          />
+        )}
+        onToggle={(index) => {
+          const next = [...selection];
+          next[index] = !(next[index] ?? true);
+          onChangeSelection(next);
+        }}
+      />
+    </section>
   );
 }

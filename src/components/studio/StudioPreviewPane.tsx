@@ -13,7 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { auditResume, SHORTEN_BULLET_FEEDBACK } from "../../audit";
+import { auditResume, type AuditItem } from "../../audit";
 import {
   countPdfPages,
   estimatePageCount,
@@ -23,6 +23,8 @@ import {
   type Resume,
   type SectionKey,
 } from "../../model";
+import type { PreviewMark } from "../../hooks/useCoachSessions";
+import type { CoachKind } from "../copilot/coachModel";
 import { ResumePreview } from "../ResumePreview";
 import { VariantCompareView } from "./VariantCompareView";
 
@@ -37,7 +39,9 @@ export function StudioPreviewPane({
   showAudit,
   onSetPreviewZoom,
   onSetShowAudit,
+  mark = null,
   onSetTab,
+  onOpenAuditItem,
   onSelectSection,
   onCoachBullet,
 }: {
@@ -48,9 +52,12 @@ export function StudioPreviewPane({
   showAudit: boolean;
   onSetPreviewZoom: React.Dispatch<React.SetStateAction<90 | 100 | 125>>;
   onSetShowAudit: React.Dispatch<React.SetStateAction<boolean>>;
+  /** The highlight being coached. Display only: exports never see it. */
+  mark?: PreviewMark | null;
   onSetTab: (tab: StudioTab) => void;
+  onOpenAuditItem: (item: AuditItem) => void;
   onSelectSection: (section: SectionKey | "basics", entryId?: string) => void;
-  onCoachBullet?: (target: AprTarget, presetFeedback?: string) => void;
+  onCoachBullet?: (target: AprTarget, kind?: CoachKind) => void;
 }) {
   const [previewMode, setPreviewMode] = useState<PreviewMode>("sheet");
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
@@ -210,6 +217,7 @@ export function StudioPreviewPane({
             <ResumePreview
               resume={resume}
               zoom={previewZoom}
+              mark={mark}
               onSelectSection={onSelectSection}
             />
             <p className="preview-caption">
@@ -360,11 +368,11 @@ export function StudioPreviewPane({
                                   <button
                                     type="button"
                                     className="text-button audit-finding-action"
-                                    aria-label={`Shorten ${finding.location} to 220 characters or less`}
+                                    aria-label={`Shorten (≤220), ${finding.location}`}
                                     onClick={() =>
                                       onCoachBullet(
                                         finding.aprTarget!,
-                                        SHORTEN_BULLET_FEEDBACK,
+                                        "shorten",
                                       )
                                     }
                                   >
@@ -380,7 +388,7 @@ export function StudioPreviewPane({
                   {item.status !== "pass" && (
                     <button
                       className="text-button"
-                      onClick={() => onSetTab(item.targetTab)}
+                      onClick={() => onOpenAuditItem(item)}
                     >
                       Open
                     </button>

@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import type { PreviewMark } from "../hooks/useCoachSessions";
+import { markUpChange } from "./copilot/coachModel";
 import {
   accents,
   estimatePageCount,
@@ -12,10 +14,12 @@ import {
 export function ResumePreview({
   resume,
   zoom = 100,
+  mark = null,
   onSelectSection,
 }: {
   resume: Resume;
   zoom?: number;
+  mark?: PreviewMark | null;
   onSelectSection?: (section: SectionKey | "basics", entryId?: string) => void;
 }) {
   const articleRef = useRef<HTMLElement>(null);
@@ -70,6 +74,46 @@ export function ResumePreview({
     observer.observe(el);
     return () => observer.disconnect();
   }, [resume, aspectRatio]);
+
+  const markScrollKey = mark?.scrollKey;
+  useEffect(() => {
+    if (!markScrollKey) return;
+    const reducedMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    articleRef.current
+      ?.querySelector<HTMLElement>(".sheet-mark")
+      ?.scrollIntoView?.({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "nearest",
+      });
+  }, [markScrollKey]);
+
+  const renderHighlights = (entryId: string, bullets: string[]) =>
+    bullets.map((text, index) => {
+      if (!text.trim()) return null;
+      if (mark?.entryId !== entryId || mark.bulletIndex !== index) {
+        return <li key={index}>{text}</li>;
+      }
+      return (
+        <li key={index} className="sheet-mark">
+          {mark.rewrite === null
+            ? text
+            : markUpChange(text, mark.rewrite).map((span, position) => (
+                <Fragment key={position}>
+                  {position > 0 && " "}
+                  {span.kind === "added" ? (
+                    <ins>{span.text}</ins>
+                  ) : span.kind === "removed" ? (
+                    <del>{span.text}</del>
+                  ) : (
+                    span.text
+                  )}
+                </Fragment>
+              ))}
+        </li>
+      );
+    });
 
   const contactItems = [
     { text: resume.basics.email },
@@ -175,13 +219,7 @@ export function ResumePreview({
                 <p className="resume-company">
                   {[entry.company, entry.location].filter(Boolean).join(" · ")}
                 </p>
-                <ul>
-                  {entry.bullets
-                    .filter((text) => text.trim())
-                    .map((text, index) => (
-                      <li key={index}>{text}</li>
-                    ))}
-                </ul>
+                <ul>{renderHighlights(entry.id, entry.bullets)}</ul>
               </div>
             ))}
           </section>
@@ -227,13 +265,7 @@ export function ResumePreview({
                     )}
                   </p>
                 )}
-                <ul>
-                  {project.bullets
-                    .filter((text) => text.trim())
-                    .map((text, index) => (
-                      <li key={index}>{text}</li>
-                    ))}
-                </ul>
+                <ul>{renderHighlights(project.id, project.bullets)}</ul>
               </div>
             ))}
           </section>

@@ -372,8 +372,8 @@ export function SkillsSection({
             )}
             {desktop && !skillGrouping.providerReady && (
               <p className="fine-print" role="status">
-                Configure {skillGrouping.providerLabel} in Tailor &amp; Coach →
-                Provider Setup to auto-group skills.
+                Set up {skillGrouping.providerLabel} in Tailor &amp; Coach → AI
+                settings to auto-group skills.
               </p>
             )}
 

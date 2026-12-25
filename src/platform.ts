@@ -415,10 +415,11 @@ export async function analyzeAccomplishment(
   target: AprTarget,
   consent: boolean,
 ): Promise<AprAnalysis> {
-  if (!desktop) throw new Error("APR analysis requires the desktop app.");
+  if (!desktop)
+    throw new Error("Reviewing a highlight requires the desktop app.");
   if (!consent)
     throw new Error(
-      "Confirm that you want to send this accomplishment to your AI provider.",
+      "Confirm that you want to send this highlight to your AI provider.",
     );
   const validTarget = validateAprTarget(target);
   return validateAprAnalysis(
@@ -438,10 +439,11 @@ export async function refineAccomplishment(
   feedback?: string,
   currentRewrite?: string,
 ): Promise<AprRefinement> {
-  if (!desktop) throw new Error("APR refinement requires the desktop app.");
+  if (!desktop)
+    throw new Error("Rewriting a highlight requires the desktop app.");
   if (!consent)
     throw new Error(
-      "Confirm that you want to send these answers to your AI provider.",
+      "Confirm that you want to send this rewrite request to your AI provider.",
     );
   const trimmedFeedback = feedback?.trim() || undefined;
   const trimmedCurrentRewrite = currentRewrite?.trim() || undefined;

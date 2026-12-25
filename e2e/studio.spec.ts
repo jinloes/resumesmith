@@ -65,13 +65,15 @@ test("edits, saves, and reloads a local resume", async ({ page }) => {
   );
   await page.getByRole("tab", { name: "Tailor & Coach", exact: true }).click();
   await expect(
-    page.getByText("Copilot is available in the desktop app.", {
-      exact: false,
-    }),
+    page.getByRole("heading", { name: "Add a highlight in Content first." }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Tailor", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Polish my resume" }),
-  ).toBeDisabled();
+    page.getByText("Tailoring needs the desktop app."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Polish with/ })).toHaveCount(
+    0,
+  );
 });
 
 test("example, design, PDF text, backups, duplicate and delete", async ({
@@ -101,27 +103,13 @@ test("example, design, PDF text, backups, duplicate and delete", async ({
     "Mar 2021 – Sep 2025",
   );
   await page.getByRole("tab", { name: "Tailor & Coach", exact: true }).click();
-  await page.getByRole("button", { name: /APR Bullet Coach/ }).click();
-  const aprSelect = page.getByLabel("Accomplishment to coach");
-  await expect(aprSelect).toBeVisible();
-  await aprSelect.selectOption({ index: 1 });
-  await expect(
-    page.getByText("Only this bullet and the role", { exact: false }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("checkbox", {
-      name: /Send this selected bullet and role/,
-    }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: "Confirm APR analysis" }),
-  ).toBeDisabled();
-  await expect(
-    page.getByText("APR analysis is available only in the desktop app."),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Refine rewrite with answers" }),
-  ).toHaveCount(0);
+  const coachMenu = page.getByLabel("Highlight to coach");
+  await coachMenu.selectOption({ index: 1 });
+  await expect(coachMenu).toHaveValue(/::1$/);
+  await expect(page.getByText("Coaching needs the desktop app.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Review with/ })).toHaveCount(
+    0,
+  );
   await expect(page.getByTestId("resume-preview")).toContainText(
     "Led the end-to-end redesign of a customer onboarding experience",
   );
@@ -497,18 +485,18 @@ test("meets WCAG 2.2 AA contrast and ARIA rules across light, dark, menus, and p
     .analyze();
   expect(formatViolations(lightScan.violations)).toEqual([]);
 
-  // Check Tailor & Coach sub-views (Provider Setup, Role Tailoring, APR Bullet Coach)
+  // Check the three Tailor & Coach views
   await page.getByRole("tab", { name: "Tailor & Coach", exact: true }).click();
-  await page.getByRole("button", { name: /Provider Setup/ }).click();
+  await page.getByRole("button", { name: "AI settings" }).click();
   await expect(page.getByLabel("Primary AI provider")).toBeVisible();
 
-  await page.getByRole("button", { name: /Role Tailoring/ }).click();
+  await page.getByRole("button", { name: "Tailor", exact: true }).click();
   await page
     .getByLabel("Job description")
     .fill("Senior Designer with Figma, FastAPI, and Kubernetes.");
   await page.getByLabel("Skip kubernetes").click();
-  await page.getByLabel("Coach accomplishment for fastapi").click();
-  await expect(page.getByText("Target skill focus:")).toBeVisible();
+  await page.getByLabel("Coach a highlight for fastapi").click();
+  await expect(page.getByText("Target keyword:")).toBeVisible();
 
   // Check PDF proof and Compare preview modes before jumping back to Live sheet
   await page.getByRole("button", { name: "PDF proof" }).click();

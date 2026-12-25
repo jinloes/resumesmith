@@ -43,6 +43,28 @@ impl Default for HttpEndpoints {
     }
 }
 
+/// `reqwest` leaves timeouts out of its error text, and the UI looks for "timed out".
+fn describe_send_error(endpoint: &str, error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        return format!("The {endpoint} request timed out");
+    }
+    format!(
+        "Unable to reach {endpoint} endpoint: {}",
+        error.without_url()
+    )
+}
+
+fn describe_read_error(error: std::io::Error) -> String {
+    let timed_out = error
+        .get_ref()
+        .and_then(|source| source.downcast_ref::<reqwest::Error>())
+        .is_some_and(reqwest::Error::is_timeout);
+    if timed_out || error.kind() == std::io::ErrorKind::TimedOut {
+        return "The provider response timed out".to_string();
+    }
+    format!("Failed while reading provider response: {error}")
+}
+
 fn read_response_capped(
     mut response: reqwest::blocking::Response,
     max_bytes: usize,
@@ -51,9 +73,7 @@ fn read_response_capped(
     let mut buffer = Vec::with_capacity(8 * 1024);
     let mut chunk = [0_u8; 8 * 1024];
     loop {
-        let count = response
-            .read(&mut chunk)
-            .map_err(|error| format!("Failed while reading provider response: {error}"))?;
+        let count = response.read(&mut chunk).map_err(describe_read_error)?;
         if count == 0 {
             break;
         }
@@ -229,13 +249,9 @@ fn execute_http_provider_prompt(
                 }
             }
 
-            let response = request.send().map_err(|error| {
-                format!(
-                    "Unable to reach {} endpoint: {}",
-                    provider.as_id(),
-                    error.without_url()
-                )
-            })?;
+            let response = request
+                .send()
+                .map_err(|error| describe_send_error(provider.as_id(), error))?;
             let (status, body) = read_response_capped(response, max_output_bytes)?;
             if !status.is_success() {
                 return Err(summarize_http_error(provider, status, &body));
@@ -274,12 +290,7 @@ fn execute_http_provider_prompt(
                     ]
                 }))
                 .send()
-                .map_err(|error| {
-                    format!(
-                        "Unable to reach Anthropic endpoint: {}",
-                        error.without_url()
-                    )
-                })?;
+                .map_err(|error| describe_send_error("Anthropic", error))?;
             let (status, body) = read_response_capped(response, max_output_bytes)?;
             if !status.is_success() {
                 return Err(summarize_http_error(provider, status, &body));
@@ -332,9 +343,7 @@ fn execute_http_provider_prompt(
                     }
                 }))
                 .send()
-                .map_err(|error| {
-                    format!("Unable to reach Gemini endpoint: {}", error.without_url())
-                })?;
+                .map_err(|error| describe_send_error("Gemini", error))?;
             let (status, body) = read_response_capped(response, max_output_bytes)?;
             if !status.is_success() {
                 return Err(summarize_http_error(provider, status, &body));
@@ -385,13 +394,9 @@ pub fn list_http_provider_models(
                     request = request.bearer_auth(key);
                 }
             }
-            let response = request.send().map_err(|error| {
-                format!(
-                    "Unable to reach {} endpoint: {}",
-                    provider.as_id(),
-                    error.without_url()
-                )
-            })?;
+            let response = request
+                .send()
+                .map_err(|error| describe_send_error(provider.as_id(), error))?;
             read_response_capped(response, MAX_MODEL_LIST_BYTES)?
         }
         ProviderKind::Anthropic => {
@@ -406,12 +411,7 @@ pub fn list_http_provider_models(
                 .header("x-api-key", key)
                 .header("anthropic-version", "2023-06-01")
                 .send()
-                .map_err(|error| {
-                    format!(
-                        "Unable to reach Anthropic endpoint: {}",
-                        error.without_url()
-                    )
-                })?;
+                .map_err(|error| describe_send_error("Anthropic", error))?;
             read_response_capped(response, MAX_MODEL_LIST_BYTES)?
         }
         ProviderKind::Gemini => {
@@ -425,9 +425,7 @@ pub fn list_http_provider_models(
                 .timeout(timeout)
                 .header("x-goog-api-key", key)
                 .send()
-                .map_err(|error| {
-                    format!("Unable to reach Gemini endpoint: {}", error.without_url())
-                })?;
+                .map_err(|error| describe_send_error("Gemini", error))?;
             read_response_capped(response, MAX_MODEL_LIST_BYTES)?
         }
     };

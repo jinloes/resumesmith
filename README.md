@@ -60,19 +60,21 @@ desktop AI providers. It does not read your desktop workspace.
   plus one-click **LinkedIn plain-text highlight copy**.
 - Workspace v2 JSON backups with automatic v1 migration on load and validated,
   non-destructive imports.
-- Dynamic job-description keyword extraction with **Add skill / Coach APR /
-  Skip / Restore** triage, plus deterministic local **Resume Quality Checks**
+- Dynamic job-description keyword extraction with **Add skill / Coach a
+  highlight / Skip / Restore** triage, plus deterministic local **Resume Quality Checks**
   across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment
   (including degree credentials, concise headline, summary filler, older-role
   depth, and unexpanded domain acronyms).
-- A focused **Tailor & Coach** panel (`Role Tailoring`, `APR Bullet Coach`, and
-  `Provider Setup`) supporting isolated **GitHub Copilot CLI**, **OpenAI**,
+- A focused **Tailor & Coach** panel with three views. **Coach** takes one
+  highlight at a time through a review, a few questions, and a rewrite that is
+  marked up on the live resume before you accept it. **Tailor** rewords the whole
+  resume, the summary, or one role or project, or suggests what to cut for
+  length. **AI settings** supports isolated **GitHub Copilot CLI**, **OpenAI**,
   **Anthropic**, **Google Gemini** (with OS keychain API key storage), and local
-  **Ollama / OpenAI-compatible** endpoints, optional **2-model factual grounding
-  verification**, instant request cancellation, explicit per-request consent,
-  selective word-diff review, and APR accomplishment coaching. **Suggest cuts**
-  ranks the weakest highlights of a long resume, ticks just enough to reach an
-  estimated one or two pages, and creates a shorter copy after you review it.
+  **Ollama / OpenAI-compatible** endpoints, plus optional **2-model factual
+  grounding verification**. Every request needs its own press of a button that
+  names who receives it, can be cancelled at once, and changes nothing until you
+  accept the result.
 - A local-first **Job matches** view that searches across all companies via
   **Adzuna**, **JSearch** (Google Jobs / LinkedIn / Indeed / Glassdoor, keys in
   OS Keychain), no-key feeds (**Himalayas**, **Remotive**, **Arbeitnow**), and
@@ -94,7 +96,7 @@ to a blank resume and never uploads an example or your content automatically.
 
 ## AI providers and GitHub Copilot
 
-Open **Tailor & Coach → Provider Setup** in the desktop app to choose your AI
+Open **Tailor & Coach → AI settings** in the desktop app to choose your AI
 provider:
 
 - **GitHub Copilot CLI** (`npm install -g @github/copilot`, then **Sign in with
@@ -106,10 +108,10 @@ provider:
 
 You can also enable **2-model factual verification** to have a second model
 audit proposed bullets and summaries against your current resume, never the job
-description (`Supported`, `Inferred`, or `Unsupported`). The consent text names
-that second provider too, because it receives your resume facts and the
-suggestions. You can cancel any in-flight AI request immediately without losing
-unsaved edits.
+description (`Supported`, `Inferred`, or `Unsupported`). When that model comes
+from a second provider, the button and the line above it name that provider too,
+because it receives your resume facts and the suggestions. You can cancel any
+in-flight AI request immediately without losing unsaved edits.
 
 ResumeSmith uses a separate, app-specific Copilot configuration directory, so sign
 in through ResumeSmith even if you already use Copilot for development. It does not
@@ -120,58 +122,61 @@ and uses a neutral working directory instead of your projects. The subprocess
 retains your real OS home only so the CLI can use the system credential store;
 Copilot, GitHub CLI, cache, temporary, and working files remain redirected to
 ResumeSmith-owned directories. Requests use the
-model selected in **Provider Setup** (`claude-sonnet-5.5` by default) with
-task-calibrated reasoning effort (`medium` for APR accomplishment analysis and
-`low` for answer-guided refinement and whole-resume rewrites). If that model is
+model selected in **AI settings** (`claude-sonnet-5.5` by default) with
+task-calibrated reasoning effort (`medium` for reviewing a highlight and `low`
+for rewriting one and for whole-resume rewrites). If that model is
 unavailable to the signed-in account or installed CLI, the request fails visibly
 instead of silently switching models. Responses use the CLI's JSON event stream so quoted
 feedback remains valid structured data. ResumeSmith also accepts the CLI's
 commented JSON configuration format while preserving existing settings and
 enforcing its isolation controls.
 
-Add real experience, projects, or skills, optionally paste a job description,
-and check the consent box for each request. Copilot proposes a summary and
-experience/project highlights with inline word-level diffs and per-item
-selection toggles; it does not modify employer names, project names, URLs,
-dates, education, certifications, or skills.
+Under **Tailor**, choose what should change, optionally paste a job description,
+and press the button, such as **Tailor with GitHub Copilot**. That press is your
+consent for one request: the button names every recipient, and the line above it
+lists what is sent. The AI proposes a summary and experience/project highlights
+with inline word-level diffs and an **Include** toggle for each; it does not
+modify employer names, project names, URLs, dates, education, certifications, or
+skills. AI skill grouping, import cleanup, and job-match analysis ask for consent
+with a checkbox instead.
 **Review every claim before applying.** AI can still make mistakes or invent
 details. Suggestions are never silently applied. CLI errors, expired login,
 malformed output, and the three-minute timeout leave your resume unchanged.
 
-The **Analyze accomplishments** section (and inline **Coach with APR** buttons
-in the editor) reviews one nonempty experience or project bullet
-at a time using the Yale Office of Career Strategy's Action + Project + Result
-(APR) method. Action identifies your specific contribution, Project gives the
-meaningful work or problem context, and Result describes supported impact
-(quantified only when your facts support it). Each part is marked clear,
-partial, or missing, with improvement feedback, an optional fact-preserving
-rewrite, and up to five questions that can help you add missing factual detail.
+**Coach** (and **Coach this highlight** in the editor) reviews one nonempty
+experience or project highlight at a time using the Yale Office of Career
+Strategy's Action + Project + Result (APR) method. Action identifies your
+specific contribution, Project gives the meaningful work or problem context, and
+Result describes supported impact (quantified only when your facts support it).
+Each part is marked clear, partial, or missing, with feedback, an optional
+fact-preserving rewrite, and up to five questions that can help you add missing
+factual detail.
 
-Selecting **Analyze with APR** shows the exact bullet first. A separate,
-initially unchecked consent is required for every analysis. Only that bullet
-and its role text are sent; resume and experience IDs and the bullet position
-remain local. Results are review-only and never apply automatically. A rewrite
-can update only the selected bullet and uses the existing one-step AI undo. If
-the role, bullet, position, experience, or active resume changes, the visible
-result is marked stale and cannot be applied until it is analyzed again.
+Pressing **Review with** your provider sends that highlight, its role, and a
+target job keyword if you chose one. Resume and entry IDs and the highlight's
+position stay on your device. If the highlight, its role, or the open resume
+changes, the review is shown as out of date and cannot be used until you review
+again.
 
-Each APR question has an optional multiline answer field. After entering at
-least one answer, check the separate, initially unchecked refinement consent and
-select **Refine rewrite with answers**. Blank answers are omitted; submitted
-answers are trimmed and paired with their displayed questions in order. The
-refinement request sends only those question-and-answer pairs plus the original
-role and bullet. It does not send IDs, APR feedback/status, the initial rewrite,
-contact fields, or other resume content.
+Answer what you can, set the tone if you like, then press **Rewrite with** your
+provider. That sends the highlight, its role, your nonblank answers with their
+questions, any tone feedback, and the AI's current wording when there is one.
+Feedback alone is enough. It does not send blank answers, IDs, the review's
+ratings or feedback, your target keyword, contact fields, or other resume
+content.
 
-The original APR review remains visible beside one separately labeled latest
-refined rewrite. A successful repeat replaces only the prior refinement. Each
-candidate has its own explicit apply control and neither is automatic. Answers,
-refinement consent, and refined output are transient and are not saved in the
-workspace. Editing an answer clears refinement consent and makes only the prior
-refinement stale until the exact submitted nonblank answers are restored or a
-new refinement succeeds. CLI, timeout, malformed-output, and other request
-failures keep the review, answers, prior refinement, and resume unchanged while
-showing an error. Refinement is unavailable in the browser preview.
+The rewrite appears beside your original and, struck out and underlined, on the
+live resume. **Use this rewrite** changes only that highlight and can be undone.
+The AI's first wording stays available under the latest rewrite and is applied
+separately. Changing an answer marks the rewrite out of date until you restore
+the answer or ask again. **Shorten (≤220)** makes one request for a shorter
+version, separate from any review.
+
+After you accept a rewrite, ResumeSmith offers the next highlight that has no
+measured result. Moving between highlights never sends anything. Reviews,
+answers, and rewrites are kept for each highlight until you use one or close the
+app, and are not saved in the workspace. A cancelled or failed request keeps them all and
+leaves the resume unchanged. AI coaching is unavailable in the browser preview.
 
 ## Privacy and storage
 
@@ -206,21 +211,23 @@ showing an error. Refinement is unavailable in the browser preview.
   provider.
 - Whole-resume AI requests send the summary, work history, projects (excluding
   project URLs), education, certifications (excluding credential URLs), skills,
-  skill groups, professional headline, and job description to your configured AI provider.
+  skill groups, professional headline, job description, any tone feedback you typed, and internal
+  entry IDs to your configured AI provider.
   Cut suggestions send those same fields, with short temporary labels in place
-  of internal IDs, plus any refinement feedback you typed. The AI only ranks
+  of internal IDs, plus any tone feedback you typed. The AI only ranks
   highlights and gives a reason for each; page counts are estimated on your
   device. The original resume never changes. A shorter copy keeps its Career
   Library links, so saving one of its roles or projects to the library replaces
   the longer list stored there.
   AI skill-grouping requests send only your skills list, professional headline,
   and job description to propose categorized groups, ATS formatting
-  improvements, and relevance feedback (without inventing unstated skills). APR requests
-  send only the selected accomplishment and its role; an answer-guided
-  refinement additionally sends only the nonblank displayed question/answer
-  pairs. Dedicated name, email, phone, personal location, website, GitHub,
-  project/certification URLs, APR diagnostics/initial rewrite, other resume
-  fields, and local correlation IDs are excluded. **Anything you type into free
+  improvements, and relevance feedback (without inventing unstated skills). A
+  highlight review sends only the selected highlight, its role, and a target
+  keyword if you chose one. A rewrite sends the highlight and role, the nonblank
+  displayed question/answer pairs, any tone feedback, and the AI's current
+  wording when there is one. Dedicated name, email, phone, personal location,
+  website, GitHub, project/certification URLs, review ratings, other resume
+  fields, and local correlation IDs are excluded from both. **Anything you type into free
   text can still contain identifying information**; review and redact it yourself.
 - Copilot authentication and session state use the app's `copilot` directory.
   The CLI may retain prompts and responses there, and GitHub processes the

@@ -354,7 +354,7 @@ export function validateProposal(value: unknown, resume: Resume): AiProposal {
     resume.experience.some((entry) => !expIds.includes(entry.id))
   ) {
     throw new Error(
-      "Copilot returned mismatched experience entries. Nothing has been changed.",
+      "The AI returned entries that don't match your experience. Nothing has been changed.",
     );
   }
   const proposalProjects = proposal.projects ?? [];
@@ -366,7 +366,7 @@ export function validateProposal(value: unknown, resume: Resume): AiProposal {
       resume.projects.some((entry) => !projIds.includes(entry.id))
     ) {
       throw new Error(
-        "Copilot returned mismatched project entries. Nothing has been changed.",
+        "The AI returned entries that don't match your projects. Nothing has been changed.",
       );
     }
   }
@@ -774,9 +774,7 @@ export function validateAprTarget(value: unknown, resume?: Resume): AprTarget {
       owner.role !== target.role ||
       owner.bullets[target.bulletIndex] !== target.bullet
     ) {
-      throw new Error(
-        "The selected accomplishment no longer matches this resume.",
-      );
+      throw new Error("This highlight no longer matches your resume.");
     }
   }
   return target;
@@ -797,7 +795,7 @@ export function validateAprAnalysis(
       (expectedTarget.focusKeyword ?? undefined)
   ) {
     throw new Error(
-      "Copilot returned an analysis for a different accomplishment. Nothing has been changed.",
+      "The AI returned a review for a different highlight. Nothing has been changed.",
     );
   }
   return analysis;
@@ -871,16 +869,16 @@ export function validateAprRefinement(
       (expectedTarget.focusKeyword ?? undefined)
   ) {
     throw new Error(
-      "Copilot returned a refinement for a different accomplishment. Nothing has been changed.",
+      "The AI returned a rewrite for a different highlight. Nothing has been changed.",
     );
   }
   if (JSON.stringify(refinement.answers) !== JSON.stringify(expectedAnswers)) {
     throw new Error(
-      "Copilot returned a refinement for different answers. Nothing has been changed.",
+      "The AI returned a rewrite for different answers. Nothing has been changed.",
     );
   }
   if (refinement.rewrite === expectedTarget.bullet) {
-    throw new Error("Copilot did not provide a changed, nonempty rewrite.");
+    throw new Error("The AI did not return a changed rewrite.");
   }
   return refinement;
 }
@@ -893,7 +891,7 @@ export function applyAprRewrite(
   const validTarget = validateAprTarget(target, resume);
   const validRewrite = bulletField.parse(rewrite);
   if (!validRewrite.trim() || validRewrite === validTarget.bullet) {
-    throw new Error("Copilot did not provide a changed, nonempty rewrite.");
+    throw new Error("The AI did not return a changed rewrite.");
   }
   return {
     ...resume,

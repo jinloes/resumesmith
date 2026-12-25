@@ -15,7 +15,6 @@ import {
   APPROACHING_BULLET_CHARS,
   findBulletAtsIssues,
   MAX_BULLET_RECOMMENDED_CHARS,
-  SHORTEN_BULLET_FEEDBACK,
 } from "../../audit";
 import {
   formatLinkedInBullets,
@@ -36,6 +35,7 @@ import {
   move,
   type ChangeMeta,
 } from "./FieldPrimitives";
+import type { CoachKind } from "../copilot/coachModel";
 
 export function ExperienceSection({
   resume,
@@ -61,7 +61,7 @@ export function ExperienceSection({
   onSetManyCollapsed: (ids: string[], collapsed: boolean) => void;
   onExpandEntry: (id: string) => void;
   onChange: (resume: Resume, meta?: ChangeMeta) => void;
-  onCoachBullet?: (target: AprTarget, presetFeedback?: string) => void;
+  onCoachBullet?: (target: AprTarget, kind?: CoachKind) => void;
   careerLibrary?: CareerLibrary;
   onSaveExperienceToLibrary?: (experienceId: string) => void;
   onPullExperienceFromLibrary?: (experienceId: string) => void;
@@ -257,7 +257,11 @@ export function ExperienceSection({
                       bullet: text,
                     };
                     return (
-                      <div className="bullet-editor" key={bulletIndex}>
+                      <div
+                        className="bullet-editor"
+                        key={bulletIndex}
+                        data-bullet-index={bulletIndex}
+                      >
                         <Field
                           label={`Highlight ${index + 1}.${bulletIndex + 1}`}
                           value={text}
@@ -293,21 +297,18 @@ export function ExperienceSection({
                               <button
                                 type="button"
                                 className="ai-text-button bullet-apr-trigger"
-                                aria-label={`Coach highlight ${index + 1}.${bulletIndex + 1} with APR`}
+                                aria-label={`Coach this highlight, ${index + 1}.${bulletIndex + 1}`}
                                 onClick={() => onCoachBullet(aprTarget)}
                               >
-                                <Sparkles size={12} /> Coach with APR
+                                <Sparkles size={12} /> Coach this highlight
                               </button>
                               {overLength && (
                                 <button
                                   type="button"
                                   className="ai-text-button bullet-apr-trigger"
-                                  aria-label={`Shorten highlight ${index + 1}.${bulletIndex + 1} to 220 characters or less`}
+                                  aria-label={`Shorten (≤220), highlight ${index + 1}.${bulletIndex + 1}`}
                                   onClick={() =>
-                                    onCoachBullet(
-                                      aprTarget,
-                                      SHORTEN_BULLET_FEEDBACK,
-                                    )
+                                    onCoachBullet(aprTarget, "shorten")
                                   }
                                 >
                                   Shorten (≤220)

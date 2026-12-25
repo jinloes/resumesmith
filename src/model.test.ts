@@ -285,7 +285,7 @@ describe("AI proposals", () => {
           { ...analysis, target: { ...target, bulletIndex: 1 } },
           target,
         ),
-      ).toThrow("different accomplishment");
+      ).toThrow("different highlight");
       expect(() =>
         validateAprAnalysis({ ...analysis, invented: true }, target),
       ).toThrow();
@@ -309,7 +309,7 @@ describe("AI proposals", () => {
       );
       expect(() =>
         validateAprTarget({ ...target, role: "Changed role" }, resume),
-      ).toThrow("no longer matches");
+      ).toThrow("no longer matches your resume");
     });
 
     it("normalizes ordered nonblank APR answers and validates refinement echoes", () => {
@@ -403,7 +403,7 @@ describe("AI proposals", () => {
           target,
           answers,
         ),
-      ).toThrow("different accomplishment");
+      ).toThrow("different highlight");
       expect(() =>
         validateAprRefinement(
           {
@@ -432,14 +432,25 @@ describe("AI proposals", () => {
       bullets: entry.bullets,
     }));
     expect(() =>
+      validateProposal(
+        {
+          summary: "",
+          experience: entries,
+          projects: [{ id: "wrong", bullets: [] }],
+          notes: [],
+        },
+        resume,
+      ),
+    ).toThrow("entries that don't match your projects");
+    expect(() =>
       validateProposal({ summary: "", experience: [], notes: [] }, resume),
-    ).toThrow("mismatched");
+    ).toThrow("entries that don't match your experience");
     expect(() =>
       validateProposal(
         { summary: "", experience: [entries[0], entries[0]], notes: [] },
         resume,
       ),
-    ).toThrow("mismatched");
+    ).toThrow("entries that don't match your experience");
     expect(() =>
       validateProposal(
         {
@@ -449,7 +460,7 @@ describe("AI proposals", () => {
         },
         resume,
       ),
-    ).toThrow("mismatched");
+    ).toThrow("entries that don't match your experience");
     expect(() =>
       validateProposal(
         { summary: "", experience: entries, notes: [], skills: ["invented"] },

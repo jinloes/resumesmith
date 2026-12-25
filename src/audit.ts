@@ -37,6 +37,8 @@ export type AuditItem = {
   label: string;
   detail: string;
   targetTab: "content" | "copilot" | "style";
+  /** Which view to open when the target is Tailor & Coach. */
+  targetView?: "coach" | "tailor";
   findings?: AuditFinding[];
 };
 
@@ -168,6 +170,11 @@ const GOAL_CLAUSE =
 const PRODUCT_BEFORE = /\s[A-Z][\w+#.]*\s(?:\d[\d.]*\s(?:to|and|or)\s)?$/;
 const YEAR_BEFORE =
   /(?:\b(?:in|since|until|during|from|by|early|mid|late|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)|\b(?:19|20)\d{2}\s?(?:to|and|[–-]))\s?$/i;
+
+/** Whether a highlight states a goal without a measured result. */
+export function statesOnlyGoal(bullet: string): boolean {
+  return bullet.search(GOAL_CLAUSE) >= 0 && !hasMeasuredResult(bullet);
+}
 
 /** Whether a highlight states a measured result or scale, rather than only a goal. */
 export function hasMeasuredResult(bullet: string): boolean {
@@ -508,8 +515,9 @@ export function auditResume(resume: Resume): ResumeAudit {
       detail:
         weakCount === 0
           ? "No bullets open with passive phrases like “Responsible for” or “Helped with”."
-          : `${weakCount} bullet${weakCount === 1 ? "" : "s"} start with passive phrasing (“Responsible for”, “Worked on”, “Helped”). Lead with your direct action or coach with APR.`,
+          : `${weakCount} bullet${weakCount === 1 ? "" : "s"} start with passive phrasing (“Responsible for”, “Worked on”, “Helped”). Lead with your direct action or use Coach.`,
       targetTab: weakCount === 0 ? "content" : "copilot",
+      targetView: weakCount === 0 ? undefined : "coach",
       findings: weakCount
         ? weakBullets.map((b) => toFinding(b, "passive opener"))
         : undefined,
@@ -541,11 +549,12 @@ export function auditResume(resume: Resume): ResumeAudit {
           : "",
         enoughMeasured
           ? ""
-          : "Use APR coaching to surface real numbers—never invent metrics. Goals (“targeting…”) don't count as results.",
+          : "Use Coach to surface real numbers—never invent metrics. Goals (“targeting…”) don't count as results.",
       ]
         .filter(Boolean)
         .join(" "),
       targetTab: enoughMeasured ? "content" : "copilot",
+      targetView: enoughMeasured ? undefined : "coach",
       findings: enoughMeasured
         ? undefined
         : unmeasuredBullets.map((b) => toFinding(b, "no measured result")),
@@ -807,8 +816,9 @@ export function auditResume(resume: Resume): ResumeAudit {
       detail:
         keywords.length === 0
           ? "Job description added; review your summary and bullets against its core requirements."
-          : `${matched} of ${keywords.length} active role terms matched (${missing} untriaged—add skills you truly have or skip irrelevant ones in Copilot).`,
+          : `${matched} of ${keywords.length} active role terms matched (${missing} untriaged—add skills you truly have or skip irrelevant ones in Tailor).`,
       targetTab: "copilot",
+      targetView: "tailor",
     });
   }
 

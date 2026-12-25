@@ -1,0 +1,691 @@
+/* Tailor & Coach: header, scrolling stage and fixed action bar. "Narrow" is a
+   pane under 420px, set by the divider rather than the window. */
+.assistant-panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.coach-root {
+  --coach-pad: 24px;
+  container: coach / inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+:root[data-theme="dark"] .coach-root {
+  color-scheme: dark;
+}
+.coach-root :focus-visible {
+  outline: 2px solid var(--accent-ui);
+  outline-offset: 2px;
+}
+.coach-nav {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding: 10px var(--coach-pad);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.coach-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.coach-nav button:last-child {
+  margin-left: auto;
+}
+.coach-nav button:hover {
+  color: var(--text-primary);
+}
+.coach-nav button[aria-current] {
+  border-color: var(--accent-ui);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.coach-where {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--coach-pad) 0;
+}
+.coach-where-text {
+  flex: 1;
+  min-width: 0;
+}
+.coach-where-text > strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.coach-jump {
+  position: relative;
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  border-radius: 3px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.coach-jump > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.coach-jump:hover {
+  color: var(--text-primary);
+}
+.coach-jump:focus-within {
+  outline: 2px solid var(--accent-ui);
+  outline-offset: 2px;
+}
+/* The native menu lists every highlight; the text above it shows the place. */
+.coach-jump select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.coach-arrow {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  color: var(--text-primary);
+}
+.coach-arrow:hover {
+  background: var(--bg-subtle);
+}
+.coach-arrow[aria-disabled="true"] {
+  border-color: var(--border-subtle);
+  background: none;
+  color: var(--text-secondary);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.coach-body {
+  /* Keeps visually hidden text inside this scrolling area. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px var(--coach-pad) 24px;
+  scrollbar-color: var(--border-control) transparent;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.coach-quote {
+  margin: 0 0 18px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent-ui);
+}
+.coach-quote p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.coach-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.coach-heading {
+  margin: 0 0 6px;
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.coach-heading:focus-visible {
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.coach-body:focus-visible {
+  outline-offset: -3px;
+}
+.coach-body h4 {
+  margin: 18px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.coach-text {
+  max-width: 62ch;
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+}
+.coach-note {
+  max-width: 66ch;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.coach-label {
+  margin: 0 0 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.coach-now {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.coach-now strong {
+  display: block;
+  font-size: 12px;
+}
+.coach-rewrite {
+  margin: 0 0 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.coach-rewrite ins {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--diff-add-bg);
+  color: var(--diff-add-fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.coach-check {
+  margin: 0 0 12px;
+}
+.coach-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 12px;
+}
+.coach-link {
+  min-height: 24px;
+  padding: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent-ui);
+}
+.coach-link:hover:not(:disabled) {
+  color: var(--accent-ui-hover);
+}
+.coach-link:disabled {
+  color: var(--text-secondary);
+  text-decoration: none;
+  opacity: 0.7;
+}
+.coach-quote .coach-link,
+.coach-keyword .coach-link,
+.coach-bar-message .coach-link {
+  font-size: 12px;
+}
+.coach-ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.coach-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--status-ok-border);
+  border-radius: 4px;
+  background: var(--status-ok-bg);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--status-ok-fg);
+}
+.coach-tag.warn {
+  border-color: var(--status-warn-border);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+}
+.coach-tag.bad {
+  border-color: var(--status-err-border);
+  background: var(--status-err-bg);
+  color: var(--status-err-fg);
+}
+.coach-keyword {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin: -8px 0 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.coach-keyword strong {
+  color: var(--text-primary);
+}
+.coach-keyword-hint {
+  flex-basis: 100%;
+}
+
+.coach-question {
+  margin: 0 0 16px;
+}
+.coach-question label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.coach-question textarea,
+.coach-body .field textarea,
+.coach-body .field select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+  caret-color: var(--accent-ui);
+}
+.coach-body .field select:disabled {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.coach-question textarea {
+  display: block;
+  min-height: 0;
+  resize: vertical;
+}
+.coach-body .field {
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.coach-body .field label {
+  display: block;
+  margin-bottom: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.coach-body .field-hint,
+.coach-body .field > .coach-note {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.coach-tone .field {
+  margin-bottom: 8px;
+}
+.coach-tone {
+  margin-bottom: 14px;
+}
+.coach-body .feedback-preset-chip {
+  min-height: 28px;
+  font-size: 12px;
+}
+.coach-more {
+  margin: 0 0 4px;
+}
+.coach-more > summary {
+  width: fit-content;
+  min-height: 28px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 28px;
+  color: var(--accent-ui);
+  cursor: pointer;
+}
+
+.coach-choices {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+.coach-choice {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.coach-choice label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.coach-choice input {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--accent-ui);
+}
+.coach-choice strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+.coach-choice-text {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+[aria-label="Summary options"] .coach-choice-text {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.coach-body .proposal-diff-list {
+  gap: 0;
+  margin: 0;
+}
+.coach-body .proposal-diff-list li {
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.coach-body .proposal-text,
+.coach-body .proposal-diff-list li {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+.coach-body .proposal-text {
+  margin: 0 0 6px;
+}
+.coach-include {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.coach-include .pill-toggle {
+  min-height: 24px;
+  font-size: 12px;
+}
+.coach-body .proposal-notes ul {
+  padding-left: 15px;
+}
+.coach-body .cut-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.coach-body .cut-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 14px;
+}
+.coach-body .cut-reason {
+  font-size: 12px;
+}
+.coach-body .keyword-card {
+  margin: 0 0 16px;
+}
+.coach-body .keyword-card h4 {
+  margin: 0;
+  color: var(--text-primary);
+}
+.coach-body .keyword-card .fine-print,
+.coach-body .keyword-card .text-button,
+.coach-body .keyword-card .card-heading span,
+.coach-body .keyword,
+.coach-body .keyword-term,
+.coach-body .grounding-note,
+.coach-body .grounding-pill,
+.coach-body .button.small,
+.coach-body .inline-error {
+  font-size: 12px;
+}
+.coach-body .missing-keywords-section,
+.coach-body .skipped-keywords-bar {
+  border-color: var(--border-subtle);
+}
+.coach-body .keyword-triage-row {
+  flex-wrap: wrap;
+}
+.coach-body .keyword,
+.coach-body .grounding-pill {
+  border-color: var(--border-control);
+}
+
+/* Fixed under the stage. Hidden sizers hold each row at its tallest. */
+.coach-bar {
+  position: relative;
+  flex-shrink: 0;
+  padding: 12px var(--coach-pad) 14px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+.coach-bar-message,
+.coach-bar-main {
+  display: grid;
+}
+.coach-bar-message > *,
+.coach-bar-main > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.coach-bar-message {
+  margin-bottom: 9px;
+}
+.coach-bar-message p {
+  align-self: end;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.coach-bar-message .coach-link {
+  min-height: 0;
+  /* As wide as in the hidden copy that holds the bar's height. */
+  font-weight: inherit;
+}
+.coach-bar .coach-bar-sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+.coach-bar-error {
+  color: var(--danger-fg);
+}
+.coach-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.coach-bar-main {
+  flex: 1;
+}
+.coach-bar-main .button {
+  width: 100%;
+  min-height: 38px;
+  justify-content: center;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+}
+/* As wide as the button gets beside the longest links, so its height is the
+   same whether or not links are showing. */
+.coach-bar-main .coach-bar-sizer {
+  width: calc(100cqi - 2 * var(--coach-pad) - 166px);
+}
+.coach-bar-others {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.coach-bar-others:empty {
+  display: none;
+}
+.coach-bar-others .coach-link {
+  min-height: 38px;
+  white-space: nowrap;
+}
+.coach-popover {
+  display: block;
+  position: absolute;
+  right: var(--coach-pad);
+  bottom: calc(100% + 8px);
+  left: var(--coach-pad);
+  z-index: 5;
+  max-height: 220px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+.coach-progress {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border-subtle);
+}
+.coach-progress::after {
+  content: "";
+  display: block;
+  width: 30%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent-ui);
+}
+
+/* The page is always white, so its marks do not follow the theme. */
+.sheet-mark {
+  background: #eef6e6;
+  box-shadow:
+    4px 0 0 #eef6e6,
+    -4px 0 0 #eef6e6,
+    -7px 0 0 #174c43;
+}
+.sheet-mark ins {
+  background: #d9efc4;
+  color: #1e4614;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.sheet-mark del {
+  background: #fbe4dc;
+  color: #7c2d19;
+}
+
+@container coach (width < 420px) {
+  .coach-nav,
+  .coach-where,
+  .coach-body,
+  .coach-bar {
+    --coach-pad: 16px;
+  }
+  .coach-nav {
+    padding-block: 6px;
+  }
+  .coach-where {
+    padding-top: 8px;
+  }
+  .coach-arrow {
+    width: 28px;
+    height: 28px;
+  }
+  .coach-body {
+    padding-top: 10px;
+  }
+  .coach-quote {
+    margin-bottom: 12px;
+  }
+  .coach-quote .coach-clamp {
+    -webkit-line-clamp: 3;
+  }
+  .coach-heading {
+    font-size: 16px;
+  }
+  .coach-text,
+  .coach-ratings {
+    margin-bottom: 10px;
+  }
+  .coach-rewrite {
+    padding: 11px 13px;
+  }
+  .coach-bar {
+    padding-block: 9px 6px;
+  }
+  .coach-bar-message {
+    margin-bottom: 6px;
+  }
+  .coach-bar-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .coach-bar-main .coach-bar-sizer {
+    width: 100%;
+  }
+  .coach-bar-others,
+  .coach-bar-others:empty {
+    display: flex;
+    min-height: 32px;
+  }
+  .coach-bar-others .coach-link {
+    min-height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coach-rewrite,
+  .sheet-mark ins,
+  .sheet-mark del {
+    animation: coach-arrive 160ms ease-out;
+  }
+  .coach-progress::after {
+    animation: coach-working 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes coach-arrive {
+    from {
+      opacity: 0.35;
+    }
+  }
+  @keyframes coach-working {
+    to {
+      transform: translateX(233%);
+    }
+  }
+}

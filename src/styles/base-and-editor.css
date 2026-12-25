@@ -290,7 +290,7 @@ button {
 }
 .nav-item:hover:not(:disabled),
 .resume-link:hover:not(:disabled) {
-  background: #f1f4ed;
+  background: var(--bg-subtle);
 }
 .count {
   font-size: 10px;

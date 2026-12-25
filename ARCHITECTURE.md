@@ -88,9 +88,12 @@ Focused components remain controlled by `App`:
   `useJobMatchesSession` is owned by `App`, so its state outlives the view.
 - `StylePanel` emits template, accent, page-size (`a4` / `letter`), `textSize`, density
   (`compact` / `standard` / `spacious`), and `sectionOrder` changes.
-- `CopilotPanel` (`Tailor & Coach`, with `src/components/copilot/*`) organizes
-  `Role Tailoring`, `APR Bullet Coach`, and `Provider Setup` sub-views without
-  calling native APIs itself.
+- `CopilotPanel` (`Tailor & Coach`, with `src/components/copilot/*`) switches
+  between the `Coach`, `Tailor`, and `AI settings` views without calling native
+  APIs itself. `CoachPanel` and `TailorPanel` each show one stage above a fixed
+  `ActionBar`, which holds progress, errors, what is sent, and the next action.
+  `useStudioAiWorkflows` owns the open view and a one-time focus request, so
+  every route from Content, Quality checks, or Job matches can choose both.
 - `StudioPreviewPane` switches between the live `ResumePreview` sheet (with
   advisory page-break markers and clickable external links), on-demand `PDF
 proof` (exact `@react-pdf/renderer` pagination and page count), and `Compare`
@@ -209,12 +212,18 @@ to the workspace.
 
 AI is an opt-in editing aid, not an autonomous actor:
 
-1. The UI requires consent for each generation and clears it afterward,
-   including after a cancel. When fact-checking is on, the consent text also names
-   the provider that runs it. Active requests can be cancelled immediately via
-   `cancel_ai_request` (`AiCancelFlag`) without blocking document navigation or
-   tab switching. Opening another resume discards a pending rewrite, summary,
-   role, skill-group, or cut answer; APR results stay visible but out of date.
+1. The UI requires consent for each request. In Coach and Tailor, one press of a
+   send button is that consent: `SendButton` cannot be built without the sending
+   line, which `describeRequest` derives from the same values as the request, and
+   both name every recipient, including a second provider that checks facts. The
+   button ignores held keys and any press within 500 ms of appearing or
+   changing. Skill grouping, import cleanup, and job-match analysis keep a
+   checkbox that clears after each request and when the recipients change. Active
+   requests can be cancelled immediately via `cancel_ai_request`
+   (`AiCancelFlag`) without blocking document navigation or tab switching. Only
+   one request runs at a time. Opening another resume discards a pending rewrite,
+   summary, role, skill-group, or cut answer; Coach results are saved with the
+   highlight that asked for them.
 2. Rust validates the resume or import lines before constructing a prompt.
 3. Dedicated name, email, phone, location, website, GitHub, project/certification
    URLs, and resume title fields are omitted from prompt data.
@@ -253,7 +262,7 @@ AI is an opt-in editing aid, not an autonomous actor:
     The response must match a strict proposal schema and contain exactly the
     original experience and project IDs.
 12. React validates the proposal again, displays word-level diffs with per-item
-    Include/Keep-original controls, rejects stale proposals, and applies only
+    `Include` toggles, rejects stale proposals, and applies only
     selected summary, experience bullets, and project bullets.
 
 Cut suggestions split the work between AI and local code. Rust replaces entry IDs
@@ -265,11 +274,11 @@ many cuts to pre-tick with the local page estimate in `src/model/pdfLayout.ts`,
 and drops an answer that arrives after another resume was opened. Applying never
 edits the source: it adds a new resume without the ticked highlights.
 
-APR analysis uses the same isolation and generation lock but a narrower
-contract. React keeps resume ID, entry ID (experience or project), and bullet
+Reviewing a highlight (APR analysis) uses the same isolation and generation lock
+but a narrower contract. React keeps resume ID, entry ID (experience or project), and bullet
 index as local correlation state. Rust receives and validates that target, sends
-only the role/project context and selected bullet as delimited untrusted prompt
-data, strictly validates the Action/Project/Result response, normalizes `null`,
+only the role/project context, the selected bullet, and an optional target
+keyword as delimited untrusted prompt data, strictly validates the Action/Project/Result response, normalizes `null`,
 blank, or unchanged optional rewrites to `None` before grounding verification,
 and attaches the unchanged local target to the result. The result is transient.
 React revalidates the echoed target and permits an explicit apply only while the
@@ -277,19 +286,21 @@ active resume, entry, role label, bullet index, and bullet text still match.
 Changes to unsent fields do not stale it, and the single-bullet helper cannot
 change adjacent bullets or other resume fields.
 
-APR refinement extends that transient contract without changing persistence.
-React stores answer text by displayed question index, trims and omits blanks,
-and requires at least one nonblank answer plus a fresh, refinement-specific
-consent. IPC carries the exact local target, the complete current question list
-for correlation, and a nonempty ordered subset of exact question/answer pairs.
-TypeScript and Rust reject duplicate source or answered questions, unknown or
-reordered questions, unknown fields, oversized values, mismatched target/pair
-echoes, and empty, unchanged, or oversized rewrites.
+Rewriting a highlight (APR refinement) extends that transient contract without
+changing persistence. React stores answer text by displayed question index, trims
+and omits blanks, and requires at least one nonblank answer or tone feedback.
+IPC carries the exact local target, the complete current question list for
+correlation, an ordered subset of exact question/answer pairs, optional feedback,
+and the AI's current wording when there is one. TypeScript and Rust reject
+duplicate source or answered questions, unknown or reordered questions, unknown
+fields, oversized values, mismatched target/pair echoes, and empty, unchanged, or
+oversized rewrites. **Shorten** is the same command with no questions, a fixed
+instruction as feedback, and the current short version when there is one.
 
-Only `{ role, bullet, answers: [{ question, answer }] }` enters the delimited
-untrusted Copilot prompt. IDs, question indexes, APR status/feedback, the
-initial rewrite, contact fields, and other resume content remain outside prompt
-data. The refinement prompt frames the single-bullet rewrite around APR (Action +
+Only the role, bullet, answered question/answer pairs, feedback, and current
+wording enter the delimited untrusted prompt. IDs, question indexes, APR
+status/feedback, the target keyword, contact fields, and other resume content
+remain outside prompt data. The refinement prompt frames the single-bullet rewrite around APR (Action +
 Project + Result) and instructs the model to omit unmeasured or negated Q&A
 details cleanly while tightening confirmed Action and Project wording. The
 command reuses the same generation lock, selected model, empty tool list, isolated
@@ -297,14 +308,28 @@ Copilot profile, JSON event transport, and process limits. Rust attaches the
 unchanged target and submitted normalized answers after parsing; the platform
 adapter revalidates both echoes.
 
-The original review and one latest refinement remain separately reviewable and
-require separate apply actions. Target changes stale both candidates; answer
-changes stale only a prior refinement, and restoring the exact normalized pair
-snapshot makes it fresh again. Success replaces only the latest refinement.
-Failure preserves the analysis, answers, prior refinement, and resume while
-clearing refinement consent. Selecting another APR target, discarding the
-review, or applying either candidate clears all refinement state. None of this
-state is autosaved.
+`useCoachSessions` keeps one in-memory session per highlight for its review and
+one for Shorten: target, step, answers, feedback, latest rewrite, and any
+message. A request remembers its session ID, so a result, error, or cancellation
+is saved there whichever highlight is open. A session is found again by resume,
+entry, and exact text, so a moved highlight keeps its work and a neighbor never
+inherits it. A highlight edited in place, or whose role changed, shows its review
+as out of date. A repeat review replaces the old one only on success. Applied
+wording is followed the same way, so editing it later does not make Coach offer
+that highlight as the next one without a result.
+
+The review's first wording and one latest rewrite stay separately reviewable and
+are applied separately, one shown at a time. Answer or feedback changes stale
+only the latest rewrite, and restoring the exact normalized values makes it fresh
+again. Applying records a history entry whose ID the session keeps, so Coach
+offers Undo only while that entry is the newest, and returns to the decision if
+it is undone. Switching resumes keeps an open review visible but out of date;
+deleting a resume removes its sessions and drops an answer still on its way.
+None of this state is autosaved.
+
+A result opens in place and moves focus to its stage heading, unless the person
+is typing or working elsewhere. If the action bar for that request is not on
+screen, `App` shows a notice with **Review** instead.
 
 Copilot authentication and request data may be retained inside the app-specific
 Copilot directory and processed under GitHub account policies. "Local-first"
@@ -361,7 +386,7 @@ user-selected .pdf or .docx
 ### AI proposal
 
 ```text
-per-request consent
+press the named send button (consent for one request)
   -> platform.generateResume
   -> Rust validation and redacted prompt
   -> isolated Copilot CLI process
@@ -373,34 +398,37 @@ per-request consent
   -> summary/bullets only + undo snapshot
 ```
 
-### APR accomplishment analysis
+### Highlight review (APR analysis)
 
 ```text
-select one nonempty bullet
-  -> show exact bullet + role-only disclosure
-  -> separate single-use consent
+open one nonempty bullet
+  -> show exact bullet + the line of what is sent
+  -> press the named send button (consent for one request)
   -> platform.analyzeAccomplishment
   -> Rust target validation + isolated shared Copilot runner
-  -> role and bullet only in delimited untrusted prompt data
+  -> role, bullet, and optional target keyword in delimited untrusted prompt data
   -> strict APR response validation + local target echo
-  -> visible Action / Project / Result feedback and factual questions
+  -> saved to that highlight's session
+  -> the first gap + ratings and factual questions
   -> stale-target guard
   -> optional explicit single-bullet rewrite + existing undo snapshot
 ```
 
-### APR answer-guided refinement
+### Highlight rewrite (APR refinement)
 
 ```text
-answer one or more displayed APR questions
+answer displayed questions and/or set the tone
   -> trim answers and omit blanks in display order
-  -> separate single-use refinement consent
+  -> press the named send button (consent for one request)
   -> platform.refineAccomplishment
   -> Rust target + full-question-list + ordered-pair validation
-  -> shared isolated Copilot runner with role/bullet/answered pairs only
+  -> shared isolated runner with role, bullet, answered pairs, feedback, and current wording
   -> strict changed-rewrite parsing + local target/pair echo
-  -> frontend echo validation + separate latest-refinement review
+  -> frontend echo validation + saved to that highlight's session
+  -> rewrite beside the original and marked up on the live sheet (display only)
   -> exact target and submitted-answer freshness guards
-  -> explicit single-bullet apply + existing undo snapshot
+  -> explicit single-bullet apply + undo snapshot
+  -> next highlight without a measured result (sends nothing)
 ```
 
 ### Public ATS job search and match report
@@ -448,16 +476,19 @@ search query + validated ATS slugs (no resume data sent)
 ## Verification strategy
 
 - Vitest covers domain invariants and React workflows with mocked platform APIs,
-  including APR/refinement consent, strict answer binding, staleness, failure
-  preservation, and exact single-bullet application.
+  including one request per press, the sending line matching the call, strict
+  answer binding, sessions per highlight, staleness, failure preservation, and
+  exact single-bullet application.
 - Rust unit tests cover native validation, atomic writes, prompt redaction,
   process isolation flags, bounded execution, and malformed responses.
 - Playwright exercises the browser adapter in Chromium and WebKit, including
-  the no-Copilot APR/refinement negative control, persistence, recovery,
+  the no-AI coaching negative control, persistence, recovery,
   JSON/PDF/DOCX imports and exports, document management, automated WCAG 2.2 AA
   accessibility checks (`@axe-core/playwright` across light and dark studio
   themes), and ATS-relevant PDF heading, text-preservation, and single-column
-  extraction-order checks.
+  extraction-order checks. `e2e/coaching.spec.ts` stubs the native bridge to
+  check that results arrive in view, that nothing moves while a request runs, and
+  that every stage passes the accessibility checks.
 - GitHub Actions runs frontend checks and native checks across macOS, Windows,
   and Linux. Automated tests never make live Copilot requests.
 - `npm run eval:prompts` is a separate, opt-in check run by hand. It reuses the

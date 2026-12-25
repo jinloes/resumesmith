@@ -17,6 +17,10 @@ use std::{
     process::{Command, Stdio},
 };
 
+/// Generous because macOS scans a new script before its first launch.
+#[cfg(unix)]
+const FAKE_PROCESS_TIMEOUT: Duration = Duration::from_secs(30);
+
 #[cfg(unix)]
 fn fake_executable(directory: &Path, name: &str, body: &str) -> PathBuf {
     let path = directory.join(name);
@@ -74,7 +78,7 @@ fn fake_copilot_process_receives_safe_flags_and_stdin() {
     let output = run_process(
         command,
         Some(b"PRIVATE NAME\njob data"),
-        Duration::from_secs(2),
+        FAKE_PROCESS_TIMEOUT,
         4096,
     )
     .expect("run fake copilot");
@@ -178,8 +182,7 @@ fn copilot_command_preserves_keychain_home_and_isolates_configuration() {
     };
     let mut command = Command::new(executable);
     configure_copilot_command(&mut command, &paths).expect("configure command");
-    let output =
-        run_process(command, None, Duration::from_secs(2), 4096).expect("run fake copilot");
+    let output = run_process(command, None, FAKE_PROCESS_TIMEOUT, 4096).expect("run fake copilot");
     assert!(output.status.success());
     let environment = fs::read_to_string(environment_path).expect("read environment");
     assert_eq!(
@@ -339,6 +342,66 @@ fn spawn_single_response_http_server(body: &str) -> (String, thread::JoinHandle<
         request_text
     });
     (format!("http://127.0.0.1:{}", addr.port()), handle)
+}
+
+fn http_provider_error(provider: ProviderKind, base: &str, timeout: Duration) -> String {
+    let endpoints = HttpEndpoints {
+        openai_base: base.to_string(),
+        anthropic_base: base.to_string(),
+        gemini_base: base.to_string(),
+    };
+    run_http_provider_prompt(
+        provider,
+        "example-model",
+        "prompt",
+        Some("test-key"),
+        base,
+        &endpoints,
+        timeout,
+        MAX_GENERATION_OUTPUT_BYTES,
+    )
+    .expect_err("request must fail")
+}
+
+#[test]
+fn http_provider_timeouts_say_that_they_timed_out() {
+    let timeout = Duration::from_millis(200);
+    // Connections are accepted by the system, and never answered.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind silent server");
+    let base = format!("http://{}", silent.local_addr().expect("silent address"));
+    for provider in [
+        ProviderKind::Openai,
+        ProviderKind::Anthropic,
+        ProviderKind::Gemini,
+        ProviderKind::Ollama,
+    ] {
+        let error = http_provider_error(provider, &base, timeout);
+        assert!(error.contains("timed out"), "{provider:?}: {error}");
+    }
+
+    let stalled = std::net::TcpListener::bind("127.0.0.1:0").expect("bind stalled server");
+    let base = format!("http://{}", stalled.local_addr().expect("stalled address"));
+    let server = thread::spawn(move || {
+        let (mut stream, _) = stalled.accept().expect("accept");
+        read_http_request(&mut stream);
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{")
+            .expect("write part of a response");
+        stream
+    });
+    let error = http_provider_error(ProviderKind::Openai, &base, Duration::from_secs(1));
+    assert!(error.contains("timed out"), "{error}");
+    drop(server.join().expect("join stalled server"));
+}
+
+#[test]
+fn refused_http_connections_are_not_called_timeouts() {
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", closed.local_addr().expect("address"));
+    drop(closed);
+    let error = http_provider_error(ProviderKind::Openai, &base, Duration::from_secs(3));
+    assert!(error.contains("Unable to reach openai endpoint"), "{error}");
+    assert!(!error.contains("timed out"), "{error}");
 }
 
 #[test]

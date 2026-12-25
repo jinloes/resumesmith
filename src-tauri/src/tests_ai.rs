@@ -598,6 +598,84 @@ fn bullet_cuts_prompt_uses_short_keys_and_leaves_out_private_details() {
 }
 
 #[test]
+fn tailoring_prompts_send_the_facts_the_app_lists_and_no_others() {
+    let mut resume = resume_with_highlights(&["Built a useful system."], &["Shipped exports."]);
+    let mut other_role = resume.experience[0].clone();
+    other_role.id = "experience-other".to_string();
+    other_role.role = "OTHER ROLE".to_string();
+    resume.experience.push(other_role);
+    resume.job_description = "JOB DESCRIPTION TEXT".to_string();
+    resume.summary = "SUMMARY TEXT".to_string();
+    resume.basics.headline = "HEADLINE TEXT".to_string();
+    resume.skills = vec!["SKILL TEXT".to_string()];
+    resume.title = "RESUME TITLE".to_string();
+    resume.custom_sections = vec![CustomSection {
+        id: "custom-1".to_string(),
+        title: "CUSTOM SECTION".to_string(),
+        entries: vec![],
+    }];
+
+    let everything = [
+        "HEADLINE TEXT",
+        "SUMMARY TEXT",
+        "Built a useful system.",
+        "OTHER ROLE",
+        "Shipped exports.",
+        "Example University",
+        "Security Essentials",
+        "SKILL TEXT",
+        "JOB DESCRIPTION TEXT",
+        "experience-1",
+        "project-1",
+    ];
+    for prompt in [
+        build_generation_prompt(&resume, None).expect("generation prompt"),
+        build_summary_options_prompt(&resume, None).expect("summary prompt"),
+    ] {
+        for listed in everything {
+            assert!(prompt.contains(listed), "prompt is missing {listed}");
+        }
+        for unlisted in [
+            "RESUME TITLE",
+            "PRIVATE NAME",
+            "Secret Office",
+            "Portland, OR",
+            "CUSTOM SECTION",
+        ] {
+            assert!(!prompt.contains(unlisted), "prompt contains {unlisted}");
+        }
+    }
+
+    let (role_prompt, _) =
+        build_role_tailor_prompt(&resume, "experience-1", None).expect("role prompt");
+    for listed in [
+        "HEADLINE TEXT",
+        "Built a useful system.",
+        "SKILL TEXT",
+        "JOB DESCRIPTION TEXT",
+        "experience-1",
+    ] {
+        assert!(role_prompt.contains(listed), "prompt is missing {listed}");
+    }
+    for unlisted in [
+        "SUMMARY TEXT",
+        "OTHER ROLE",
+        "Shipped exports.",
+        "Example University",
+        "Security Essentials",
+        "RESUME TITLE",
+        "PRIVATE NAME",
+        "Secret Office",
+        "CUSTOM SECTION",
+    ] {
+        assert!(
+            !role_prompt.contains(unlisted),
+            "prompt contains {unlisted}"
+        );
+    }
+}
+
+#[test]
 fn bullet_cuts_prompt_caps_long_resumes_and_needs_something_to_rank() {
     let many = vec!["Built a useful system."; MAX_BULLETS];
     let mut resume = resume_with_highlights(&many, &many);

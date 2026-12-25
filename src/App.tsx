@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createResume,
   errorMessage,
@@ -6,10 +6,12 @@ import {
   resumeWithoutCuts,
   syncResumeToCareerLibrary,
   trimmedResumeTitle,
+  type AprTarget,
   type JobPosting,
   type Resume,
   type SectionKey,
 } from "./model";
+import type { AuditItem } from "./audit";
 import { desktop } from "./platform";
 import { formatLinkedInResumeHighlights } from "./linkedinExport";
 import { formatJobPostingForTailoring, tailoredCopyTitle } from "./jobMatcher";
@@ -21,6 +23,7 @@ import {
 } from "./uiPreferences";
 import { useWorkspace } from "./useWorkspace";
 import { useJobMatchesSession } from "./hooks/useJobMatchesSession";
+import { previewMark } from "./hooks/useCoachSessions";
 import { useResumeDocumentIo } from "./hooks/useResumeDocumentIo";
 import {
   useStudioAiWorkflows,
@@ -29,6 +32,11 @@ import {
 import { CareerLibraryView } from "./components/CareerLibraryView";
 import { JobMatchesView, type TailorMode } from "./components/JobMatchesView";
 import type { ChangeMeta, EditorFocusRequest } from "./components/Editor";
+import {
+  isOwnerOnScreen,
+  isSameOwner,
+  type CoachKind,
+} from "./components/copilot/coachModel";
 import { ResumeLibraryView } from "./components/studio/ResumeLibraryView";
 import {
   DeleteDialog,
@@ -53,6 +61,7 @@ import {
 import "./App.css";
 
 type HistoryEntry = {
+  id: string;
   resume: Resume;
   source: "ai" | "edit" | "delete";
   timestamp: number;
@@ -71,7 +80,23 @@ function App() {
   } = useWorkspace();
   const [tab, setTab] = useState<StudioTab>("content");
   const [view, setView] = useState<WorkspaceView>("studio");
-  const [notice, setNotice] = useState<StudioNotice | null>(null);
+  /**
+   * The newest is shown. An AI request's notice is kept beside any other, so a
+   * result opening in place never takes an unrelated notice with it. Each
+   * request's notice also stays when a different request ends.
+   */
+  const [notices, setNotices] = useState<StudioNotice[]>([]);
+  const setNotice = useCallback((next: StudioNotice | null) => {
+    setNotices((current) => {
+      const others = current.filter((item) => {
+        if (!item.owner || !next?.owner) {
+          return Boolean(item.owner) !== Boolean(next?.owner);
+        }
+        return !isSameOwner(item.owner, next.owner);
+      });
+      return next ? [...others, next] : others;
+    });
+  }, []);
   const [showAudit, setShowAudit] = useState(false);
   const [undoStack, setUndoStack] = useState<HistoryEntry[]>([]);
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
@@ -103,7 +128,8 @@ function App() {
     (item) => item.id === workspace.activeResumeId,
   );
   const resumeSnapshot = useMemo(
-    () => (resume ? JSON.stringify(resume) : ""),
+    // The save time is not content, so undoing an edit makes a result current again.
+    () => (resume ? JSON.stringify({ ...resume, updatedAt: "" }) : ""),
     [resume],
   );
   const report = (error: unknown) =>
@@ -124,8 +150,15 @@ function App() {
     previous: Resume,
     source: HistoryEntry["source"],
     discrete = false,
-  ) {
+  ): string {
+    const id = crypto.randomUUID();
     const now = Date.now();
+    // An Undo in an earlier notice would now undo this change instead.
+    setNotices((current) =>
+      current.some((item) => item.canUndo)
+        ? current.map((item) => ({ ...item, canUndo: false }))
+        : current,
+    );
     setUndoStack((stack) => {
       const last = stack[stack.length - 1];
       if (
@@ -139,10 +172,11 @@ function App() {
       }
       return [
         ...stack.slice(-39),
-        { resume: structuredClone(previous), source, timestamp: now },
+        { id, resume: structuredClone(previous), source, timestamp: now },
       ];
     });
     setRedoStack([]);
+    return id;
   }
 
   function clearHistory() {
@@ -200,7 +234,7 @@ function App() {
         title: tailoredCopyTitle(target.title, posting),
       };
       if (!addResume(copy)) return;
-      setTab("copilot");
+      openAssistantTab(() => ai.openTailorTask("resume", "heading"));
       setNotice({
         kind: "success",
         text: `Created “${copy.title}” for “${posting.title}”. “${target.title}” is unchanged.`,
@@ -218,8 +252,7 @@ function App() {
       ),
     }));
     ai.resetAiTransientForResumeSwitch(false);
-    setView("studio");
-    setTab("copilot");
+    openAssistantTab(() => ai.openTailorTask("resume", "heading"));
     setNotice({
       kind: "success",
       text: `Loaded “${posting.title}” (${posting.company}) into Tailor & Coach.`,
@@ -228,14 +261,10 @@ function App() {
   }
 
   function createTrimmedCopy() {
-    const suggestions = ai.cutSuggestions;
+    const suggestions = ai.tailor.cutSuggestions;
     if (!suggestions) return;
     if (suggestions.source !== resumeSnapshot) {
-      report(
-        new Error(
-          "Your resume changed. Ask for new cut suggestions before creating a copy.",
-        ),
-      );
+      report(new Error("Your resume changed. Ask again for new suggestions."));
       return;
     }
     const cuts = suggestions.value.cuts.filter(
@@ -267,7 +296,7 @@ function App() {
     resetAiForImport: () => ai.resetAiTransientForResumeSwitch(true),
     clearHistory,
     setViewStudio: () => setView("studio"),
-    setAiBusy: ai.setBusy,
+    setAiBusy: ai.setImportBusy,
     setNotice,
     report,
   });
@@ -316,18 +345,21 @@ function App() {
     }
   }
 
-  function performUndo() {
+  function performUndo({ quiet = false } = {}) {
     if (!resume || !topUndo || blocked) return;
     setUndoStack((stack) => stack.slice(0, -1));
     setRedoStack((stack) => [
       ...stack.slice(-39),
       {
+        id: crypto.randomUUID(),
         resume: structuredClone(resume),
         source: topUndo.source,
         timestamp: Date.now(),
       },
     ]);
     applyResumeDirect(topUndo.resume);
+    ai.handleUndone(topUndo.id);
+    if (quiet) return;
     setNotice({
       kind: "success",
       text:
@@ -343,6 +375,7 @@ function App() {
     setUndoStack((stack) => [
       ...stack.slice(-39),
       {
+        id: crypto.randomUUID(),
         resume: structuredClone(resume),
         source: topRedo.source,
         timestamp: Date.now(),
@@ -388,6 +421,13 @@ function App() {
     return () => window.removeEventListener("keydown", onGlobalKeyDown);
   });
 
+  /** Opens Tailor & Coach where a route points, wherever the person is now. */
+  function openAssistantTab(route: () => void) {
+    route();
+    setView("studio");
+    setTab("copilot");
+  }
+
   function selectResume(id: string) {
     if (id === resume?.id) {
       setView("studio");
@@ -412,6 +452,7 @@ function App() {
         : workspace.activeResumeId,
     });
     setDeleteId(null);
+    ai.coach.forgetResume(deleteId);
     if (removesActive) {
       ai.resetAiTransientForResumeSwitch(true);
       clearHistory();
@@ -430,14 +471,59 @@ function App() {
     workspace.careerLibrary.education.length +
     workspace.careerLibrary.certifications.length +
     workspace.careerLibrary.skillGroups.length;
+  const dropNotice = (dropped: StudioNotice) =>
+    setNotices((current) => current.filter((item) => item !== dropped));
+  // While a request or sign-in runs, the bar shows that instead of a failure.
+  const barShowsFailures = !ai.isRequestRunning && ai.busy !== "login";
+  const doneNotices = notices.filter(({ kind, owner }) => {
+    if (!owner) return false;
+    const isOnScreen = isOwnerOnScreen(owner, {
+      panelOpen: view === "studio" && tab === "copilot",
+      view: ai.assistantView,
+      sessionId: ai.coach.openSessionId,
+      task: ai.tailor.task,
+      resumeId: resume.id,
+    });
+    // An error is kept until it is fixed, even when its request can't be shown.
+    return kind === "error"
+      ? !ai.requestHasFailed(owner) || (isOnScreen && barShowsFailures)
+      : !ai.canOpenRequest(owner) || isOnScreen;
+  });
+  if (doneNotices.length > 0) {
+    setNotices((current) =>
+      current.filter((item) => !doneNotices.includes(item)),
+    );
+  }
+  const shownNotice = notices[notices.length - 1];
+
   const allBusy = blocked || Boolean(io.exporting) || io.importingFile;
 
   const jumpToEditorSection = (
     section: SectionKey | "basics",
     entryId?: string,
+    bulletIndex?: number,
   ) => {
     setTab("content");
-    setFocusRequest({ section, entryId, nonce: Date.now() });
+    setFocusRequest({ section, entryId, bulletIndex, nonce: Date.now() });
+  };
+
+  const coachBullet = (target: AprTarget, kind: CoachKind = "review") =>
+    openAssistantTab(() => {
+      ai.coach.openTarget(target, kind);
+      ai.openAssistant("coach", "heading");
+    });
+
+  const openAuditItem = (item: AuditItem) => {
+    if (item.targetView === "coach") {
+      openAssistantTab(() => {
+        ai.coach.openDefault();
+        ai.openAssistant("coach", "heading");
+      });
+    } else if (item.targetView === "tailor") {
+      openAssistantTab(() => ai.openTailorTask("resume", "keywords"));
+    } else {
+      setTab(item.targetTab);
+    }
   };
 
   const handleSplitterPointerDown = (
@@ -509,12 +595,21 @@ function App() {
             onToggleTheme={toggleTheme}
           />
         )}
-        {notice && (
+        {shownNotice && (
           <NoticeBanner
-            notice={notice}
+            notice={shownNotice}
             canUndo={Boolean(topUndo)}
-            onUndo={performUndo}
-            onDismiss={() => setNotice(null)}
+            onUndo={() => performUndo()}
+            onReview={
+              shownNotice.owner && ai.canOpenRequest(shownNotice.owner)
+                ? () => {
+                    const { owner } = shownNotice;
+                    if (owner)
+                      openAssistantTab(() => ai.openRequestOwner(owner));
+                  }
+                : undefined
+            }
+            onDismiss={() => dropNotice(shownNotice)}
           />
         )}
         {saveError && (
@@ -594,7 +689,7 @@ function App() {
               hasRedo={Boolean(topRedo)}
               onToggleTheme={toggleTheme}
               onChangeResume={changeResume}
-              onUndo={performUndo}
+              onUndo={() => performUndo()}
               onRedo={performRedo}
               onDuplicateResume={() => duplicateResume(resume)}
               onTriggerResumeImport={() => resumeImportInput.current?.click()}
@@ -656,11 +751,25 @@ function App() {
             >
               <StudioEditPane
                 resume={resume}
-                resumeSnapshot={resumeSnapshot}
                 careerLibrary={workspace.careerLibrary}
                 tab={tab}
                 focusRequest={focusRequest}
                 ai={ai}
+                latestHistoryId={topUndo?.id ?? null}
+                onUndoApplied={() => performUndo({ quiet: true })}
+                onFocusHandled={(nonce) =>
+                  setFocusRequest((current) =>
+                    current?.nonce === nonce ? null : current,
+                  )
+                }
+                onCoachBullet={coachBullet}
+                onEditHighlight={(highlight) =>
+                  jumpToEditorSection(
+                    highlight.section,
+                    highlight.entryId,
+                    highlight.bulletIndex,
+                  )
+                }
                 onSetTab={setTab}
                 onChangeResume={changeResume}
                 onAddResume={addResume}
@@ -700,11 +809,14 @@ function App() {
                 onSetPreviewZoom={setPreviewZoom}
                 onSetShowAudit={setShowAudit}
                 onSetTab={setTab}
+                mark={
+                  tab === "copilot" && ai.assistantView === "coach"
+                    ? previewMark(ai.coach.view, ai.activeOwner)
+                    : null
+                }
+                onOpenAuditItem={openAuditItem}
                 onSelectSection={jumpToEditorSection}
-                onCoachBullet={(target, presetFeedback) => {
-                  ai.selectAccomplishment(target, presetFeedback);
-                  setTab("copilot");
-                }}
+                onCoachBullet={coachBullet}
               />
             </div>
           </section>

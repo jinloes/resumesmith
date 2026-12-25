@@ -18,21 +18,25 @@ export function KeywordTriageCard({
   matchedKeywords,
   missingKeywords,
   skippedKeywords,
+  headingRef,
   onChange,
-  onFocusKeywordInApr,
+  onCoachKeyword,
 }: {
   resume: Resume;
   activeKeywords: KeywordEntry[];
   matchedKeywords: KeywordEntry[];
   missingKeywords: KeywordEntry[];
   skippedKeywords: KeywordEntry[];
+  headingRef?: React.Ref<HTMLHeadingElement>;
   onChange: (resume: Resume) => void;
-  onFocusKeywordInApr: (term: string) => void;
+  onCoachKeyword: (term: string) => void;
 }) {
   return (
     <div className="keyword-card">
       <div className="card-heading">
-        <strong>Keyword targeting</strong>
+        <h4 ref={headingRef} tabIndex={-1}>
+          Keyword targeting
+        </h4>
         <span>
           {matchedKeywords.length} of {activeKeywords.length} matched
         </span>
@@ -53,7 +57,7 @@ export function KeywordTriageCard({
             <div className="missing-keywords-section">
               <p className="fine-print">
                 Missing from your resume — add skills you genuinely have, coach
-                a bullet with APR, or skip irrelevant terms:
+                a highlight, or skip irrelevant terms:
               </p>
               <ul className="keyword-triage-list">
                 {missingKeywords.map(({ term }) => (
@@ -63,7 +67,7 @@ export function KeywordTriageCard({
                       <button
                         type="button"
                         className="text-button"
-                        aria-label={`Add ${term} to skills`}
+                        aria-label={`Add skill ${term}`}
                         onClick={() =>
                           onChange(addKeywordToSkills(resume, term))
                         }
@@ -73,10 +77,10 @@ export function KeywordTriageCard({
                       <button
                         type="button"
                         className="text-button"
-                        aria-label={`Coach accomplishment for ${term}`}
-                        onClick={() => onFocusKeywordInApr(term)}
+                        aria-label={`Coach a highlight for ${term}`}
+                        onClick={() => onCoachKeyword(term)}
                       >
-                        <Sparkles size={11} /> Coach APR
+                        <Sparkles size={11} /> Coach a highlight
                       </button>
                       <button
                         type="button"

@@ -41,11 +41,11 @@ they want writing assistance, and export clean, single-column PDF and Word
 1. **Truthful coaching over fabricated bullets.** Competing AI builders readily
    invent achievements or metrics to chase keyword scores. ResumeSmith never
    invents employers, dates, qualifications, responsibilities, or metrics:
-   - **APR accomplishment coaching** (Yale Action + Project + Result) diagnoses
-     one experience or project bullet at a time and asks targeted follow-up
-     questions so the user supplies real missing context and outcomes.
-   - **Whole-resume tailoring** shows inline word-level diffs with per-item
-     **Include / Keep original** controls and one-step undo.
+   - **Coach** (Yale Action + Project + Result, or APR) diagnoses one experience
+     or project highlight at a time and asks targeted follow-up questions so the
+     user supplies real missing context and outcomes.
+   - **Whole-resume tailoring** shows inline word-level diffs with a per-item
+     **Include** toggle and one-step undo.
 2. **Transparent diagnostics over black-box ATS scores.** Instead of claiming a
    proprietary 0–100 hiring prediction, ResumeSmith runs deterministic local
    **Resume Quality Checks** across _Completeness_, _Impact & Verbs_,
@@ -53,8 +53,11 @@ they want writing assistance, and export clean, single-column PDF and Word
    remediation tab for every warning.
 3. **Private by default, consented per request.** Resumes live on disk in
    `workspace.json` (or isolated `localStorage` in the browser preview). Every
-   Copilot call requires fresh per-request consent and omits dedicated contact
-   fields and personal/project/certification URLs from the prompt.
+   AI request requires fresh consent and omits dedicated contact fields and
+   personal/project/certification URLs from the prompt. In Coach and Tailor,
+   that consent is one press of a button naming every recipient, under a line
+   listing what is sent. Skill grouping, import cleanup, and job-match analysis
+   use a checkbox.
 4. **Parser-safe typography that stays out of the way.** Both PDF and `.docx`
    exports remain strictly single-column with selectable text, clear heading
    hierarchy, A4 and US Letter page support, and density controls to prevent
@@ -87,11 +90,17 @@ When a user pastes a job description in **Tailor & Coach**, ResumeSmith extracts
 curated and dynamic role terms locally and separates **Matched**, **Missing**,
 and **Skipped** keywords. Users can add skills they genuinely possess, skip
 terms outside their background, jump straight to coaching a missing keyword, or
-restore skipped terms. Focused sub-views separate **Role Tailoring** (whole
-resume, 3 summary angles, single-role tailoring with optional 2-model grounding
-badges, or cut suggestions), **APR Bullet Coach** (rubric review + Q&A refinement), and
-**Provider Setup** (Copilot CLI, OpenAI, Anthropic, Gemini, or local Ollama),
-with instant in-flight request cancellation.
+restore skipped terms. **Tailor** offers one task at a time: the whole resume,
+three summaries to choose from, one role or project, or length. **AI settings**
+holds the provider choice (Copilot CLI, OpenAI, Anthropic, Gemini, or local
+Ollama). Results, progress, errors, and the next action stay in one place, and
+any request can be cancelled.
+
+**Coach** walks one highlight through a review, up to five questions, and a
+rewrite marked up on the live resume. After the user accepts it, Coach offers
+the next highlight without a measured result, and says how many are left.
+Answers and results stay with their highlight until the user accepts a rewrite or
+closes the app, and moving between highlights never sends anything.
 
 When a resume is estimated to run past one or two pages, **Suggest cuts** asks AI
 to rank its weakest highlights and explain each one. ResumeSmith pre-ticks just
@@ -146,9 +155,9 @@ the list says when a search hit its result limit.
 | Layout & pagination     | Editorial/Modern templates, 3 accents, A4 & US Letter, Compact/Standard/Spacious density, three text sizes, section reordering                                                                 | Desktop & browser                        |
 | Studio ergonomics       | Full-height split-pane shell, collapsible sidebar (`Ctrl/Cmd+\`), persisted theme/zoom/divider prefs, multi-step undo                                                                          | Desktop & browser                        |
 | Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, ATS-clean single-column PDF/DOCX exports, and LinkedIn highlight copy                                                        | Desktop & browser                        |
-| Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach APR, Skip, and Restore triage                                                                                              | Desktop & browser                        |
+| Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach a highlight, Skip, and Restore triage                                                                                      | Desktop & browser                        |
 | Quality diagnostics     | Essentials bar + expandable deterministic checks (Completeness, Impact & Verbs including measured results, Formatting including page count and text size, Role Alignment)                      | Desktop & browser                        |
-| Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable APR & role tailoring; cut suggestions                                                       | Desktop only                             |
+| Tailor & Coach AI       | Copilot CLI, OpenAI, Anthropic, Gemini, or Ollama; OS keyring keys; 2-model grounding; cancellable highlight coaching with next-highlight guidance, and tailoring; cut suggestions             | Desktop only                             |
 | Job matches & reports   | Public ATS watchlists (Greenhouse/Lever/Ashby) + Himalayas/Remotive/Arbeitnow feeds, manual JD batch scoring, persistent shortlist, tailored-copy handoff, Markdown report export, AI deep fit | Desktop (manual JDs & report: browser)   |
 
 ## Explicit non-goals and current boundaries
