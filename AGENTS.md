@@ -102,6 +102,9 @@ DOCX builders. If it can:
   headers and footers.
 - **Keep content as text.** Never convey resume content only through an image,
   icon, color, or chart.
+- **Keep PDF letters separate.** Leave font ligatures off (`liga: false` in
+  `src/ResumeDocument.tsx`). A joined "ff" or "fi" looks correct and extracts
+  correctly in pdf.js, but some parsers keep only its first letter.
 - **Keep contact details plain.** They stay in the document body directly under
   the name, separated by `|`, with nothing between them but other contact
   details.

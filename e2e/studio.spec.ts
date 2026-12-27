@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { inflateSync } from "node:zlib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { exampleResume } from "../src/model";
 import { findViolations } from "./axe";
@@ -31,6 +32,40 @@ async function extractPdfText(path: string) {
     bodyPoints,
     text: pages.join(" ").replace(/\s+/g, " ").trim(),
   };
+}
+
+/**
+ * Lists every glyph whose PDF character map entry holds more than one letter,
+ * such as a joined "ffi". pdf.js expands these correctly, so extracted text
+ * alone cannot show them, but a weaker parser may keep only the first letter.
+ */
+async function findJoinedLetters(path: string) {
+  const file = await readFile(path);
+  const joined = new Set<string>();
+  let characterMaps = 0;
+  let start = file.indexOf("stream\n");
+  while (start !== -1) {
+    const end = file.indexOf("endstream", start);
+    let content = "";
+    try {
+      content = inflateSync(file.subarray(start + 7, end)).toString("latin1");
+    } catch {
+      // Not every stream is compressed; character maps always are.
+    }
+    if (content.includes("begincmap")) {
+      characterMaps++;
+      for (const [, hex] of content.matchAll(
+        /<([0-9a-f]{4}(?: ?[0-9a-f]{4})+)>/gi,
+      )) {
+        const letters = Buffer.from(hex.replace(/ /g, ""), "hex")
+          .swap16()
+          .toString("utf16le");
+        if ([...letters].length > 1) joined.add(letters);
+      }
+    }
+    start = file.indexOf("stream\n", end + 9);
+  }
+  return { characterMaps, joined: [...joined] };
 }
 
 test("edits, saves, and reloads a local resume", async ({ page }) => {
@@ -318,6 +353,44 @@ test("exports ATS-friendly headings and reading order without losing content", a
     previousIndex = index;
   }
 });
+
+for (const template of ["modern", "editorial"] as const) {
+  test(`stores every letter separately in ${template} PDF text`, async ({
+    page,
+  }) => {
+    const resume = exampleResume();
+    resume.template = template;
+    resume.basics.name = "Griffin Duffield";
+    resume.summary =
+      "Staff engineer for fintech workflows, Office365, and Snowflake traffic.";
+    resume.experience[0].role = "Staff Workflow Engineer";
+    await page.addInitScript(
+      (data) => {
+        localStorage.setItem("resumesmith.workspace.v1", JSON.stringify(data));
+      },
+      { version: 1, activeResumeId: resume.id, resumes: [resume] },
+    );
+    await page.goto("/");
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export PDF", exact: true }).click();
+    const path = await (await downloadPromise).path();
+    if (!path) throw new Error("Missing joined-letter PDF.");
+
+    const { characterMaps, joined } = await findJoinedLetters(path);
+    expect(characterMaps).toBeGreaterThan(0);
+    expect(joined).toEqual([]);
+
+    const { text } = await extractPdfText(path);
+    for (const expected of [
+      resume.basics.name,
+      resume.summary,
+      resume.experience[0].role,
+    ]) {
+      expect(text).toContain(expected);
+    }
+  });
+}
 
 test("corrupt saved data is not silently overwritten", async ({ page }) => {
   await page.addInitScript(() =>

@@ -195,7 +195,8 @@ path is local, produces selectable text with normalized external `http(s)`
 hyperlinks (`basics.website`, `basics.github`, `project.url`,
 `certification.url`), uses an ATS-clean single-column A4 or US Letter layout
 with uppercase section headers and horizontal rules, an uninterrupted contact
-block directly under the candidate name, comma-separated skills, no page-number
+block directly under the candidate name, comma-separated skills, no joined
+letters (ligatures are off so every letter has its own text mapping), no page-number
 footers, Compact/Standard/Spacious density presets, and intact pagination for
 roles with up to 5 bullets (and 2-bullet lead-in protection for longer roles).
 `ResumePreview.tsx` measures rendered page height to display advisory
@@ -495,8 +496,8 @@ search query + validated ATS slugs (no resume data sent)
   the no-AI coaching negative control, persistence, recovery,
   JSON/PDF/DOCX imports and exports, document management, automated WCAG 2.2 AA
   accessibility checks (`@axe-core/playwright` across light and dark studio
-  themes), and ATS-relevant PDF heading, text-preservation, and single-column
-  extraction-order checks. `e2e/coaching.spec.ts` stubs the native bridge to
+  themes), and ATS-relevant PDF heading, text-preservation, separate-letter, and
+  single-column extraction-order checks. `e2e/coaching.spec.ts` stubs the native bridge to
   check that results arrive in view, that nothing moves while a request runs, and
   that every stage passes the accessibility checks.
 - GitHub Actions runs frontend checks and native checks across macOS, Windows,

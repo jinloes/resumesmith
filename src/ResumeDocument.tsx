@@ -411,6 +411,9 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
           padding: metrics.padding,
           paddingBottom: metrics.paddingBottom,
           fontFamily: "Noto Sans",
+          // Joined letters such as "ffi" are stored as one glyph, and some
+          // resume parsers then keep only the first ("Staf", "Ofce365").
+          fontFeatureSettings: { liga: false },
           fontSize: metrics.fontSize,
           lineHeight: metrics.lineHeight,
           color: "#303c39",

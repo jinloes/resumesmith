@@ -286,7 +286,8 @@ The browser suite covers real editing, persistence, corrupt storage, imports,
 document management, exported PDF/DOCX content, and automated WCAG 2.2 AA
 accessibility checks (`@axe-core/playwright`) in Chromium and WebKit. It also
 checks ATS-relevant PDF compatibility: standard section headings, complete
-selectable text, and single-column extraction order. These checks do not claim
+selectable text, letters stored separately instead of joined (`ff`, `fi`), and
+single-column extraction order. These checks do not claim
 compatibility with every ATS or provide a hiring score. Frontend unit tests cover schemas, keyword boundaries, save failures, and AI
 consent/review/undo, including answer binding and refinement staleness. Native
 tests use fake CLI processes, including APR/refinement response and isolation
