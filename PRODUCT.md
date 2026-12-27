@@ -111,7 +111,7 @@ creates a shorter copy after review. The original stays unchanged.
 
 Users switch between **Editorial** (serif display) and **Modern** (sans-serif)
 templates, three accent colors, **A4** or **US Letter** paper, **Compact /
-Standard / Spacious** spacing density, **Small / Medium / Large** text size, and custom **Section order**. The right
+Standard / Spacious** spacing density, **Small / Medium / Large** text size, plain or bold **Key results**, and custom **Section order**. The right
 pane switches between the **Live sheet** (advisory page-break lines and
 clickable links), **PDF proof** (exact on-demand rendered PDF pagination and
 page count), and **Compare** (word-level diffs against the Master Career Library
@@ -152,7 +152,7 @@ the list says when a search hit its result limit.
 | Resume import           | Local `.pdf` and `.docx` text extraction (≤ 5 MB) into a review dialog (+ optional consented desktop AI cleanup)                                                                                                | Desktop & browser                        |
 | Resume sections         | Basics, Summary, Experience, Projects, Education, Certifications, master Skills list + AI-generated/editable Skill Groups, Custom sections                                                                      | Desktop & browser (AI grouping: Desktop) |
 | Master Career Library   | Canonical item library, linked-entry drift detection, push/pull sync, cherry-picked variant builder, and variant diffing                                                                                        | Desktop & browser                        |
-| Layout & pagination     | Editorial/Modern templates, 3 accents, A4 & US Letter, Compact/Standard/Spacious density, three text sizes, section reordering                                                                                  | Desktop & browser                        |
+| Layout & pagination     | Editorial/Modern templates, 3 accents, A4 & US Letter, Compact/Standard/Spacious density, three text sizes, optional bold key results, section reordering                                                       | Desktop & browser                        |
 | Studio ergonomics       | Full-height split-pane shell, collapsible sidebar (`Ctrl/Cmd+\`), persisted theme/zoom/divider prefs, multi-step undo                                                                                           | Desktop & browser                        |
 | Preview, proof & export | Live sheet, exact on-demand PDF page proof, variant Compare view, ATS-clean single-column PDF/DOCX exports, and LinkedIn highlight copy                                                                         | Desktop & browser                        |
 | Keyword targeting       | Curated + dynamic JD term extraction with Matched, Add skill, Coach a highlight, Skip, and Restore triage                                                                                                       | Desktop & browser                        |

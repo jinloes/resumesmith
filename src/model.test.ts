@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { auditResume, findBulletAtsIssues, hasMeasuredResult } from "./audit";
+import { auditResume, findBulletAtsIssues } from "./audit";
+import { hasMeasuredResult } from "./measuredResults";
 import { computeWordDiff } from "./diff";
 import { createDocxBytes } from "./docxExport";
 import {
@@ -94,6 +95,7 @@ describe("workspace validation", () => {
     expect(migrated.resumes[0].pageSize).toBe("a4");
     expect(migrated.resumes[0].density).toBe("standard");
     expect(migrated.resumes[0].textSize).toBe("small");
+    expect(migrated.resumes[0].boldResults).toBe(false);
     expect(migrated.resumes[0].projects).toEqual([]);
     expect(migrated.careerLibrary.experiences).toEqual([]);
   });

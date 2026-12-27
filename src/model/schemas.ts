@@ -185,6 +185,7 @@ export const resumeSchema = z
     pageSize: z.enum(["a4", "letter"]).default("a4"),
     density: z.enum(["compact", "standard", "spacious"]).default("standard"),
     textSize: z.enum(["small", "medium", "large"]).default("small"),
+    boldResults: z.boolean().default(false),
   })
   .superRefine((resume, ctx) => {
     for (const key of [
@@ -407,6 +408,7 @@ export function createResume(): Resume {
     pageSize: "a4",
     density: "standard",
     textSize: "small",
+    boldResults: false,
   };
 }
 
@@ -692,6 +694,7 @@ function upgradeLegacyResumeV2(
     pageSize: "a4",
     density: "standard",
     textSize: "small",
+    boldResults: false,
   };
 }
 

@@ -83,6 +83,7 @@ export function fictionalResume(overrides: Partial<Resume> = {}): Resume {
     pageSize: "letter",
     density: "standard",
     textSize: "small",
+    boldResults: false,
     ...overrides,
   };
 }

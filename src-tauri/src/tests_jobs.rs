@@ -63,6 +63,7 @@ fn sample_resume_for_jobs() -> Resume {
         page_size: PageSize::Letter,
         density: Density::Standard,
         text_size: TextSize::Small,
+        bold_results: false,
     }
 }
 

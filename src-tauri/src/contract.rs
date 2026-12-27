@@ -139,6 +139,8 @@ pub struct Resume {
     pub density: Density,
     #[serde(default = "default_text_size")]
     pub text_size: TextSize,
+    #[serde(default)]
+    pub bold_results: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

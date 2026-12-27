@@ -9,6 +9,7 @@ import {
   type Resume,
   type SectionKey,
 } from "./model";
+import { hasMeasuredResult } from "./measuredResults";
 import { findSkillEvidence } from "./skillEvidence";
 
 export const MAX_BULLET_RECOMMENDED_CHARS = 220;
@@ -167,47 +168,6 @@ const DOMAIN_ACRONYM_EXPANSIONS: Record<string, string> = {
   SCIM: "System for Cross-domain Identity Management",
   WAF: "Web Application Firewall",
 };
-
-// "targeting 3,700 escalations" is a goal, so its numbers are not a result.
-const GOAL_CLAUSE =
-  /\b(?:(?:targeting|aiming\s+for)\s+(?:an?\s+|about\s+|over\s+|up\s+to\s+)?[~$€£]?\d|(?:aiming|projected|expected|estimated)\s+to\b)(?:(?!,\s|;).)*/gi;
-const PRODUCT_BEFORE = /\s[A-Z][\w+#.]*\s(?:\d[\d.]*\s(?:to|and|or)\s)?$/;
-const YEAR_BEFORE =
-  /(?:\b(?:in|since|until|during|from|by|early|mid|late|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)|\b(?:19|20)\d{2}\s?(?:to|and|[–-]))\s?$/i;
-
-/** Whether a highlight states a goal without a measured result. */
-export function statesOnlyGoal(bullet: string): boolean {
-  return bullet.search(GOAL_CLAUSE) >= 0 && !hasMeasuredResult(bullet);
-}
-
-/** Whether a highlight states a measured result or scale, rather than only a goal. */
-export function hasMeasuredResult(bullet: string): boolean {
-  const text = bullet.replace(GOAL_CLAUSE, " ");
-  if (/\b(?:doubl|tripl|quadrupl|halv)(?:ed|ing)\b/i.test(text)) return true;
-  for (const match of text.matchAll(/\d+(?:[.,]\d+)*/g)) {
-    const number = match[0];
-    const before = text.slice(0, match.index);
-    const after = text
-      .slice(match.index + number.length)
-      .replace(/^\s?[–-]\s?\d+(?:[.,]\d+)*/, "");
-    if (/[$€£]\s?$/.test(before)) return true;
-    // Part of a name or fraction: S3, v1.0, HTTP/2, GPT-4, 24/7.
-    if (/(?:[\w./]|[A-Za-z]-)$/.test(before) || /^\/\d/.test(after)) continue;
-    if (/^\s?(?:%|percent\b)/.test(after)) return true;
-    // Dynamics 365, Java 17+, Java 8 to 17.
-    if (PRODUCT_BEFORE.test(before)) continue;
-    if (/^(?:19|20)\d{2}$/.test(number) && YEAR_BEFORE.test(before)) continue;
-    if (
-      number.includes(",") ||
-      /^\s?(?:\+|x\b|[kmb]\b|ms\b)/i.test(after) ||
-      /^(?:\s+|-)[A-Za-z]/.test(after) ||
-      /\b(?:team|group|pod|staff)\s+of\s+$/i.test(before)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 const AUDIT_MONTH_INDEX: Record<string, number> = {
   jan: 0,

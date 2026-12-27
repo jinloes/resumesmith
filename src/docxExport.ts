@@ -8,6 +8,7 @@ import {
   type Resume,
   type SectionKey,
 } from "./model";
+import { splitKeyResults } from "./measuredResults";
 import {
   buildZipArchive,
   escapeXml,
@@ -186,7 +187,14 @@ function buildDocumentXml(resume: Resume): {
       renderParagraph(
         [
           { text: "•\t", sizeHalfPt: bodyHalfPt, color: accentHex },
-          { text: text.trim(), sizeHalfPt: bodyHalfPt, color: "303C39" },
+          ...(resume.boldResults
+            ? splitKeyResults(text.trim())
+            : [{ text: text.trim(), bold: false }]
+          ).map((part) => ({
+            ...part,
+            sizeHalfPt: bodyHalfPt,
+            color: "303C39",
+          })),
         ],
         {
           hangingBullet: true,

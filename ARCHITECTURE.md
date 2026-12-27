@@ -94,7 +94,7 @@ Focused components remain controlled by `App`:
   Markdown report export, optional consented AI level deduction & deep fit, and
   handoff to `Tailor & Coach` as a new copy or an undoable in-place update.
   `useJobMatchesSession` is owned by `App`, so its state outlives the view.
-- `StylePanel` emits template, accent, page-size (`a4` / `letter`), `textSize`, density
+- `StylePanel` emits template, accent, page-size (`a4` / `letter`), `textSize`, `boldResults`, density
   (`compact` / `standard` / `spacious`), and `sectionOrder` changes.
 - `CopilotPanel` (`Tailor & Coach`, with `src/components/copilot/*`) switches
   between the `Coach`, `Tailor`, and `AI settings` views without calling native
@@ -209,6 +209,11 @@ objects (`countPdfPages`).
 honoring section order, categorized skills, external `w:hyperlink` relationships
 (`word/_rels/document.xml.rels`), template font pairings, A4/US Letter
 dimensions, and density margins without external network requests.
+
+`boldResults` changes only how highlights are drawn. `splitKeyResults` in
+`src/measuredResults.ts` splits a highlight into plain and bold parts that join
+back into the exact stored text, and the preview, PDF, and DOCX all use it. The
+stored highlight never contains formatting marks.
 
 `src/resumeImport.ts` locally extracts selectable text from user-chosen `.pdf`
 (using `pdfjs-dist` with a bundled `'self'` worker) and `.docx` (bounded ZIP

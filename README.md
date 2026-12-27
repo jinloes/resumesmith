@@ -59,6 +59,9 @@ desktop AI providers. It does not read your desktop workspace.
   skills, no page-number footers, and intact role pagination) and
   **Word (`.docx`)** (with live OpenXML hyperlinks) exports, plus one-click
   **LinkedIn plain-text highlight copy**.
+- Optional **bold key results** in highlights (**Design → Key results**), such as
+  `32%` or `1,400+`. Goals and small counts stay plain, and the exported text is
+  the same either way.
 - Workspace v2 JSON backups with automatic v1 migration on load and validated,
   non-destructive imports.
 - Dynamic job-description keyword extraction with **Add skill / Coach a
@@ -317,6 +320,7 @@ Key code:
 | `src/audit.ts`            | Deterministic local resume quality checks                            |
 | `src/keywords.ts`         | Dynamic job-description keyword extraction and phrase matching       |
 | `src/skillEvidence.ts`    | Finds listed skills that no role or project mentions                 |
+| `src/measuredResults.ts`  | Finds measured results in highlights, for checks and bold text       |
 | `src/jobMatcher.ts`       | Local job-to-resume match scoring, manual JDs, & Markdown reports    |
 | `src/diff.ts`             | Word-level diffing for selective AI proposal review                  |
 | `src/resumeImport.ts`     | Lazy-loaded local PDF and DOCX resume text extraction and parsing    |

@@ -1,4 +1,4 @@
-import { hasMeasuredResult, statesOnlyGoal } from "../../audit";
+import { hasMeasuredResult, statesOnlyGoal } from "../../measuredResults";
 import {
   projectRoleLabel,
   type AiSettings,

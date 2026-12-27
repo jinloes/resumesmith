@@ -348,6 +348,7 @@ fn upgrade_legacy_resume_v2(legacy: LegacyResumeV2) -> Resume {
         page_size: default_page_size(),
         density: default_density(),
         text_size: default_text_size(),
+        bold_results: false,
     }
 }
 

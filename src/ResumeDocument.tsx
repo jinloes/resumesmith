@@ -18,6 +18,7 @@ import {
   type Resume,
   type SectionKey,
 } from "./model";
+import { splitKeyResults } from "./measuredResults";
 import sansRegular from "./assets/fonts/NotoSans-Regular.ttf";
 import sansBold from "./assets/fonts/NotoSans-Bold.ttf";
 import serifRegular from "./assets/fonts/NotoSerif-Regular.ttf";
@@ -64,6 +65,7 @@ const styles = StyleSheet.create({
   bullet: { flexDirection: "row", marginBottom: 1 },
   bulletMark: { width: 9 },
   bulletText: { flex: 1 },
+  keyResult: { fontWeight: 700 },
   skillRow: { marginBottom: 2 },
   skillCategory: { fontWeight: 700 },
 });
@@ -84,6 +86,19 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
       marginBottom: metrics.sectionBottom,
     },
   ];
+
+  const renderHighlight = (text: string) =>
+    resume.boldResults
+      ? splitKeyResults(text).map((part, index) =>
+          part.bold ? (
+            <Text key={index} style={styles.keyResult}>
+              {part.text}
+            </Text>
+          ) : (
+            part.text
+          ),
+        )
+      : text;
 
   const renderInlineMetadata = (
     items: { text: string; link?: boolean }[],
@@ -168,7 +183,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
                       <View key={index} style={styles.bullet}>
                         <Text style={styles.bulletMark}>•</Text>
                         <Text style={styles.bulletText} orphans={2} widows={2}>
-                          {text}
+                          {renderHighlight(text)}
                         </Text>
                       </View>
                     ))}
@@ -177,7 +192,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
                     <View key={index + leadCount} style={styles.bullet}>
                       <Text style={styles.bulletMark}>•</Text>
                       <Text style={styles.bulletText} orphans={2} widows={2}>
-                        {text}
+                        {renderHighlight(text)}
                       </Text>
                     </View>
                   ))}
@@ -234,7 +249,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
                       <View key={index} style={styles.bullet}>
                         <Text style={styles.bulletMark}>•</Text>
                         <Text style={styles.bulletText} orphans={2} widows={2}>
-                          {text}
+                          {renderHighlight(text)}
                         </Text>
                       </View>
                     ))}
@@ -243,7 +258,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
                     <View key={index + leadCount} style={styles.bullet}>
                       <Text style={styles.bulletMark}>•</Text>
                       <Text style={styles.bulletText} orphans={2} widows={2}>
-                        {text}
+                        {renderHighlight(text)}
                       </Text>
                     </View>
                   ))}
@@ -385,7 +400,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
                               orphans={2}
                               widows={2}
                             >
-                              {text}
+                              {renderHighlight(text)}
                             </Text>
                           </View>
                         ))}

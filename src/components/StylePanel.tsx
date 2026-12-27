@@ -2,6 +2,7 @@ import {
   ALargeSmall,
   ArrowDown,
   ArrowUp,
+  Bold,
   Check,
   FileSpreadsheet,
   LayoutTemplate,
@@ -188,6 +189,29 @@ export function StylePanel({
             <small>
               {getPdfMetrics(resume.density, option.id).fontSize} pt in PDF
             </small>
+          </button>
+        ))}
+      </div>
+
+      <h3 className="control-heading">
+        <Bold size={17} /> Key results
+      </h3>
+      <div className="segmented-options" role="group" aria-label="Key results">
+        {[
+          { bold: false, label: "Plain", hint: "Same weight as the text" },
+          { bold: true, label: "Bold", hint: "Like 32%, $4M or 1,400+" },
+        ].map((option) => (
+          <button
+            key={option.label}
+            className={`segmented-option ${resume.boldResults === option.bold ? "selected" : ""}`}
+            aria-pressed={resume.boldResults === option.bold}
+            onClick={() => onChange({ ...resume, boldResults: option.bold })}
+          >
+            <strong>
+              {option.label}
+              {resume.boldResults === option.bold && <Check size={13} />}
+            </strong>
+            <small>{option.hint}</small>
           </button>
         ))}
       </div>

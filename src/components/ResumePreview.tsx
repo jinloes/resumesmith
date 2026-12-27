@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { PreviewMark } from "../hooks/useCoachSessions";
+import { splitKeyResults } from "../measuredResults";
 import { markUpChange } from "./copilot/coachModel";
 import {
   accents,
@@ -90,16 +91,23 @@ export function ResumePreview({
       });
   }, [markScrollKey]);
 
+  const renderHighlight = (text: string) =>
+    resume.boldResults
+      ? splitKeyResults(text).map((part, index) =>
+          part.bold ? <strong key={index}>{part.text}</strong> : part.text,
+        )
+      : text;
+
   const renderHighlights = (entryId: string, bullets: string[]) =>
     bullets.map((text, index) => {
       if (!text.trim()) return null;
       if (mark?.entryId !== entryId || mark.bulletIndex !== index) {
-        return <li key={index}>{text}</li>;
+        return <li key={index}>{renderHighlight(text)}</li>;
       }
       return (
         <li key={index} className="sheet-mark">
           {mark.rewrite === null
-            ? text
+            ? renderHighlight(text)
             : markUpChange(text, mark.rewrite).map((span, position) => (
                 <Fragment key={position}>
                   {position > 0 && " "}
@@ -395,7 +403,7 @@ export function ResumePreview({
                         {entry.bullets
                           .filter((text) => text.trim())
                           .map((text, index) => (
-                            <li key={index}>{text}</li>
+                            <li key={index}>{renderHighlight(text)}</li>
                           ))}
                       </ul>
                     </div>

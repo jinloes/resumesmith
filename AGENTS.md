@@ -117,7 +117,9 @@ DOCX builders. If it can:
 - **Never guess.** Leave a value as typed when its format is ambiguous, such as a
   phone number from outside the US and Canada.
 - **Keep highlights plain.** Text the app or its AI prompts write is single-line,
-  with no Markdown, emoji, arrows, or decorative symbols.
+  with no Markdown, emoji, arrows, or decorative symbols. Emphasis such as bold
+  key results is added only while drawing, through `splitKeyResults`, and must not
+  change the extracted text.
 - **Test the extracted text, not just the preview.** Cover PDF in the
   reading-order test in `e2e/studio.spec.ts` and DOCX with `extractDocxLines` in
   `src/model.test.ts`.
