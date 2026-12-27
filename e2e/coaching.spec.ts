@@ -1,10 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
 import process from "node:process";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { findViolations } from "./axe";
 import {
   aiCalls,
   fictionalResume,
   installNativeStub,
+  releaseHeld,
   type NativeStubOptions,
 } from "./nativeStub";
 
@@ -110,9 +111,7 @@ async function expectNoViolations(page: Page, stage: string) {
     await page.setViewportSize(SIZES[size]);
     // Let the 160ms arrival finish, so contrast is measured at rest.
     await page.waitForTimeout(250);
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
+    const violations = await findViolations(page);
     expect(
       violations.map(
         ({ id, nodes }) =>
@@ -803,7 +802,7 @@ for (const theme of ["light", "dark"] as const) {
       theme,
       system: theme === "light" ? "dark" : "light",
       settings: TWO_PROVIDERS,
-      delays: { analyze_accomplishment: 12_000 },
+      held: ["analyze_accomplishment"],
       errors: { generate_resume: "Unexpected reply" },
     });
     const scan = (stage: string) => expectNoViolations(page, stage);
@@ -813,9 +812,8 @@ for (const theme of ["light", "dark"] as const) {
     await press(page, main(page));
     await expect(heading(page, "Reading your highlight")).toBeVisible();
     await scan("working");
-    await expect(heading(page, "Your result is still a goal")).toBeVisible({
-      timeout: 30_000,
-    });
+    await releaseHeld(page);
+    await expect(heading(page, "Your result is still a goal")).toBeVisible();
     await scan("answer");
     const borders = await page.evaluate(() => {
       const token = (name: string) => {

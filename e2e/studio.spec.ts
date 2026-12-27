@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { exampleResume } from "../src/model";
+import { findViolations } from "./axe";
 
 async function extractPdfText(path: string) {
   const loadingTask = getDocument({
@@ -475,17 +475,15 @@ test("meets WCAG 2.2 AA contrast and ARIA rules across light, dark, menus, and p
   ).toBeVisible();
 
   const formatViolations = (
-    violations: Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"],
+    violations: Awaited<ReturnType<typeof findViolations>>,
   ) =>
     violations.map(
       (v) =>
         `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${n.failureSummary ?? ""})`).join("; ")}`,
     );
 
-  const lightScan = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(formatViolations(lightScan.violations)).toEqual([]);
+  const lightScan = await findViolations(page);
+  expect(formatViolations(lightScan)).toEqual([]);
 
   // Check the three Tailor & Coach views
   await page.getByRole("tab", { name: "Tailor & Coach", exact: true }).click();
@@ -508,10 +506,8 @@ test("meets WCAG 2.2 AA contrast and ARIA rules across light, dark, menus, and p
   await page.getByRole("button", { name: "Compare" }).click();
   await expect(page.getByTestId("variant-compare-view")).toBeVisible();
 
-  const copilotScan = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(formatViolations(copilotScan.violations)).toEqual([]);
+  const copilotScan = await findViolations(page);
+  expect(formatViolations(copilotScan)).toEqual([]);
 
   await page.getByRole("button", { name: "Live sheet" }).click();
 
@@ -535,10 +531,8 @@ test("meets WCAG 2.2 AA contrast and ARIA rules across light, dark, menus, and p
     path: testInfo.outputPath("hireloom-studio-dark.png"),
   });
 
-  const darkScan = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(formatViolations(darkScan.violations)).toEqual([]);
+  const darkScan = await findViolations(page);
+  expect(formatViolations(darkScan)).toEqual([]);
 
   await page.keyboard.press("Escape");
   await expect(
@@ -558,10 +552,8 @@ test("meets WCAG 2.2 AA contrast and ARIA rules across light, dark, menus, and p
     .click();
   await expect(page.getByText(/Matches \d+ JD/).first()).toBeVisible();
 
-  const darkLibraryScan = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(formatViolations(darkLibraryScan.violations)).toEqual([]);
+  const darkLibraryScan = await findViolations(page);
+  expect(formatViolations(darkLibraryScan)).toEqual([]);
 });
 
 test("scores pasted job descriptions in Job matches, exports a Markdown report, hands off to Tailor & Coach, and passes WCAG 2.2 AA", async ({
@@ -618,16 +610,14 @@ test("scores pasted job descriptions in Job matches, exports a Markdown report, 
     path: testInfo.outputPath("job-matches-light.png"),
   });
   const formatViolations = (
-    violations: Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"],
+    violations: Awaited<ReturnType<typeof findViolations>>,
   ) =>
     violations.map(
       (v) =>
         `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${n.failureSummary ?? ""})`).join("; ")}`,
     );
-  const lightJobsScan = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(formatViolations(lightJobsScan.violations)).toEqual([]);
+  const lightJobsScan = await findViolations(page);
+  expect(formatViolations(lightJobsScan)).toEqual([]);
 
   // Switch to dark theme, capture rendered dark workbench, and scan WCAG 2.2 AA
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -636,10 +626,8 @@ test("scores pasted job descriptions in Job matches, exports a Markdown report, 
   await page.screenshot({
     path: testInfo.outputPath("job-matches-dark.png"),
   });
-  const darkJobsScan = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(formatViolations(darkJobsScan.violations)).toEqual([]);
+  const darkJobsScan = await findViolations(page);
+  expect(formatViolations(darkJobsScan)).toEqual([]);
 
   // Export Markdown match report and verify file contents
   const mdDownload = page.waitForEvent("download");

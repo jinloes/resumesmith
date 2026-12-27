@@ -8,6 +8,8 @@ export type NativeStubOptions = {
   settings?: Partial<AiSettings>;
   /** Milliseconds an AI command waits, by command name. Default 150. */
   delays?: Record<string, number>;
+  /** AI commands that wait for `releaseHeld` instead of a delay. */
+  held?: string[];
   /** Error text a command rejects with, by command name. */
   errors?: Record<string, string>;
   /** Follow-up questions a review returns. Default two. */
@@ -98,6 +100,7 @@ export async function installNativeStub(
       resume,
       settings,
       delays,
+      held,
       errors,
       questions,
       copilotAvailable,
@@ -113,6 +116,8 @@ export async function installNativeStub(
       };
       const providers = ["copilot", "openai", "anthropic", "gemini", "ollama"];
       const pending = new Set<(reason: string) => void>();
+      const holding = new Set(held);
+      const release: (() => void)[] = [];
       const report = (keys: string[]) =>
         verificationWarning
           ? { verificationWarning }
@@ -243,6 +248,10 @@ export async function installNativeStub(
 
       scope.isTauri = true;
       scope.__nativeCalls = calls;
+      scope.__releaseHeld = () => {
+        holding.clear();
+        for (const answer of release.splice(0)) answer();
+      };
       scope.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
       scope.__TAURI_INTERNALS__ = {
         metadata: {
@@ -257,10 +266,12 @@ export async function installNativeStub(
           if (ai) {
             await new Promise<void>((resolve, reject) => {
               pending.add(reject);
-              setTimeout(() => {
+              const answer = () => {
                 pending.delete(reject);
                 resolve();
-              }, delays[command] ?? 150);
+              };
+              if (holding.has(command)) release.push(answer);
+              else setTimeout(answer, delays[command] ?? 150);
             });
           }
           if (errors[command]) throw errors[command];
@@ -280,6 +291,7 @@ export async function installNativeStub(
         ...options.settings,
       } satisfies AiSettings,
       delays: options.delays ?? {},
+      held: options.held ?? [],
       errors: options.errors ?? {},
       questions: options.questions ?? [
         "What has changed so far, such as escalations handled or time to alert?",
@@ -288,6 +300,13 @@ export async function installNativeStub(
       copilotAvailable: options.copilotAvailable ?? true,
       verificationWarning: options.verificationWarning ?? null,
     },
+  );
+}
+
+/** Answers every request waiting on `held`, and stops holding later ones. */
+export async function releaseHeld(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    (globalThis as unknown as { __releaseHeld: () => void }).__releaseHeld(),
   );
 }
 

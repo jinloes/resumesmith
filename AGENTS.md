@@ -36,7 +36,7 @@ first:
   monoliths—never split cohesive logic arbitrarily, scatter coupled invariants,
   or sacrifice sound architecture just to hit a byte limit.
 - **Use `grep -n` + `view_range` on larger files.** Integration/E2E suites
-  (`src/App.test.tsx`, `src/model.test.ts`, `e2e/studio.spec.ts`) or any
+  (`src/App*.test.tsx`, `src/model.test.ts`, `e2e/studio.spec.ts`) or any
   cohesive module that legitimately grows past 20 KB can be navigated cleanly by
   locating relevant symbols/blocks with `grep` and reading bounded line ranges.
 - **Always scope `glob` and `grep` queries.** Some `glob` tools ignore
@@ -174,6 +174,12 @@ npm run check:code # check every language; must pass
 
 Automated tests must not authenticate with Copilot or make live Copilot
 requests. Native Copilot tests use fake executables.
+
+Keep the suites fast. Vitest runs files in parallel but the tests in one file in
+order, so add app tests to the matching `src/App*.test.tsx` file and split one
+that takes much longer than the others. In browser tests, scan with
+`findViolations` from `e2e/axe.ts`, and use the native stub's `held` option with
+`releaseHeld` instead of a long delay.
 
 The single exception is the hand-run prompt check,
 `RESUMESMITH_PROMPT_EVAL=1 npm run eval:prompts`. It sends up to 30 requests of
