@@ -25,7 +25,7 @@ responsibilities change.
 | `src/model/schemas.ts`              | Zod Workspace v2 persistence schemas, v1→v2 upgrade, limits, resume/entry factories, and sample resume                                                     |
 | `src/model/ai.ts`                   | AI provider settings/status, whole-resume & single-role proposals, APR review/refinement schemas, and target validators                                    |
 | `src/model/library.ts`              | Master Career Library schemas, resume-to-library item synchronization, and tailored variant builder                                                        |
-| `src/model/analysis.ts`             | Keyword triage helpers, URL normalization, exact PDF page counting, and filenames                                                                          |
+| `src/model/analysis.ts`             | Keyword triage helpers, phone formatting, URL normalization, exact PDF page counting, and filenames                                                        |
 | `src/model/pdfLayout.ts`            | PDF type/spacing metrics shared by `ResumeDocument` and the render-free page-count estimate                                                                |
 | `src/model/cuts.ts`                 | Cut-suggestion schema and validation, page-target pre-selection, highlight removal, and the shorter copy's title                                           |
 | `src/model/jobs.ts`                 | Public ATS/job-feed Zod contracts, slug validation, starter ATS presets, saved-job shortlist schema, and `resumesmith.job-finder.v1` watchlist persistence |
@@ -47,7 +47,7 @@ responsibilities change.
 | `src/linkedinExport.ts`             | Pure LinkedIn-friendly plain-text highlight formatter with 2,000-char Experience/Project limit checks (`linkedinExport.test.ts`)                           |
 | `src/docx/zipArchive.ts`            | OpenXML run/hyperlink/paragraph XML serializers, `_rels/document.xml.rels`, XML sanitization, and local ZIP writer                                         |
 | `src/resumeImport.ts`               | Lazy-loaded PDF/DOCX resume import orchestrator and optional AI-assisted section mapping redactor/merger                                                   |
-| `src/import/extractText.ts`         | Local `.pdf` (`pdfjs-dist` `'self'` worker) and `.docx` (bounded ZIP/XML) line extraction                                                                  |
+| `src/import/extractText.ts`         | Local `.pdf` (`pdfjs-dist` `'self'` worker) and `.docx` (bounded ZIP/XML) line extraction, plus the phone pattern shared by import and AI redaction        |
 | `src/import/parseSections.ts`       | Deterministic resume section heading detection, contact/URL extraction, and heuristic draft parser                                                         |
 | `src/vite-env.d.ts`                 | Vite client type declarations                                                                                                                              |
 
@@ -149,7 +149,7 @@ Related native configuration:
 
 | Location                                          | Coverage                                                                                                                                                                                                                            |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/model.test.ts`                               | Workspace v2 validation, v1→v2 migration, Career Library sync/variants, selective AI proposals, APR analysis/refinement contract, dynamic keywords, quality audit, word diffs, DOCX round-trip, and filenames                       |
+| `src/model.test.ts`                               | Workspace v2 validation, v1→v2 migration, Career Library sync/variants, selective AI proposals, APR analysis/refinement contract, dynamic keywords, quality audit, word diffs, phone formatting, DOCX round-trip, and filenames     |
 | `src/jobMatcher.test.ts`                          | Deterministic local job scoring/ranking, ATS slug validation, manual JD sanitization, Markdown match report generation, UTF-8 byte-bounded handoff, AI report validation, and watchlist preference persistence                      |
 | `src/App.test.tsx`                                | Load/save failures, serialized saves, AI consent per request, coaching sessions and stages, Shorten, tailoring tasks, routes, keyword triage, quality checks, Career Library variants, staleness, and AI errors                     |
 | `src/test/setup.ts`                               | Vitest DOM setup and cleanup                                                                                                                                                                                                        |

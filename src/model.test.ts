@@ -17,6 +17,7 @@ import {
   estimatePageCount,
   exampleResume,
   findUngroupedSkills,
+  formatPhoneNumber,
   formatYearMonth,
   getPdfMetrics,
   initialWorkspace,
@@ -471,6 +472,34 @@ describe("AI proposals", () => {
 });
 
 describe("local feedback", () => {
+  it.each([
+    ["6505550123", "(650) 555-0123"],
+    ["650-555-0123", "(650) 555-0123"],
+    ["650.555.0123", "(650) 555-0123"],
+    ["(650)555-0123", "(650) 555-0123"],
+    [" 650\u2013555\u20130123 ", "(650) 555-0123"],
+    ["650\u00a0555\u00a00123", "(650) 555-0123"],
+    ["(650) 555-0123", "(650) 555-0123"],
+    ["16505550123", "+1 (650) 555-0123"],
+    ["+1 650 555 0123", "+1 (650) 555-0123"],
+    ["+1 (650) 555-0123", "+1 (650) 555-0123"],
+  ])("formats the US/Canada phone number %j as %j", (input, expected) => {
+    expect(formatPhoneNumber(input)).toBe(expected);
+  });
+
+  it.each([
+    "",
+    "555-0123",
+    "650555012",
+    "+44 20 7946 0958",
+    "+919876543210",
+    "98765 43210",
+    "0612345678",
+    "650-555-0123 ext. 4",
+  ])("leaves the phone number %j as typed", (input) => {
+    expect(formatPhoneNumber(input)).toBe(input);
+  });
+
   it("formats picker dates and preserves legacy date text", () => {
     expect(formatYearMonth("2026-09")).toBe("Sep 2026");
     expect(formatYearMonth("Present")).toBe("Present");
@@ -838,6 +867,76 @@ describe("local feedback", () => {
     expect(
       imported.resume.skillGroups.some((g) => g.category === "Design"),
     ).toBe(true);
+  });
+
+  it("writes an ATS-readable phone number to DOCX and reads it back", async () => {
+    const source = exampleResume();
+    source.basics.phone = "6505550123";
+    const lines = await extractDocxLines(await createDocxBytes(source));
+    expect(lines.join("\n")).toContain("alex@example.com | (650) 555-0123 | ");
+    expect(
+      parseResumeLinesToDraft(lines, "resume.docx", "docx").resume.basics.phone,
+    ).toBe("(650) 555-0123");
+  });
+
+  it.each([
+    ["650.555.0123", "(650) 555-0123"],
+    ["6505550123", "(650) 555-0123"],
+    ["(650)555-0123", "(650) 555-0123"],
+    ["650\u2013555\u20130123", "(650) 555-0123"],
+    ["16505550123", "+1 (650) 555-0123"],
+    ["+16505550123", "+1 (650) 555-0123"],
+    ["+44 20 7946 0958", "+44 20 7946 0958"],
+    ["+44 (0)20 7946 0958", "+44 (0)20 7946 0958"],
+    ["+919876543210", "+919876543210"],
+  ])(
+    "imports the phone number %j without mistaking it for a location, and hides it from AI",
+    (typed, phone) => {
+      for (const header of [
+        [`alex@example.com | ${typed} | Portland, OR`],
+        [typed, "alex@example.com | Portland, OR"],
+      ]) {
+        const lines = ["Alex Morgan", ...header];
+        const { basics } = parseResumeLinesToDraft(
+          lines,
+          "resume.pdf",
+          "pdf",
+        ).resume;
+        expect(basics).toMatchObject({
+          name: "Alex Morgan",
+          headline: "",
+          phone,
+          location: "Portland, OR",
+        });
+        expect(redactImportLinesForAi(lines)).toEqual(
+          lines.map((line) =>
+            line
+              .replace(typed, "[REDACTED_PHONE]")
+              .replace("alex@example.com", "[REDACTED_EMAIL]"),
+          ),
+        );
+      }
+    },
+  );
+
+  it("does not take digits in links, email addresses, or resume facts for a phone number", () => {
+    const { basics } = parseResumeLinesToDraft(
+      [
+        "Alex Morgan",
+        "6505550123@example.com | https://linkedin.com/in/alex-6505550123 | Portland, OR",
+      ],
+      "resume.pdf",
+      "pdf",
+    ).resume;
+    expect(basics.phone).toBe("");
+    expect(basics.location).toBe("Portland, OR");
+
+    const facts = [
+      "Processed 1,250,000,000 events across 2019-2020 and 2021-2022",
+      "Raised throughput from 2500000 to 4000000 requests, +150% in 2023",
+      "Published ISBN 9781234567897",
+    ];
+    expect(redactImportLinesForAi(facts)).toEqual(facts);
   });
 
   it("reads wrapped skills, a separate degree line, and links from a PDF export", () => {

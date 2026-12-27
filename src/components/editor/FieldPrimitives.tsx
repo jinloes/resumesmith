@@ -27,6 +27,7 @@ type FieldProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   multiline?: boolean;
   rows?: number;
@@ -39,6 +40,7 @@ export function Field({
   label,
   value,
   onChange,
+  onBlur,
   placeholder,
   multiline,
   rows = 4,
@@ -55,6 +57,7 @@ export function Field({
     onChange: (
       event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     ) => onChange(event.target.value),
+    onBlur,
     "aria-describedby": hint ? `${id}-hint` : undefined,
   };
   return (

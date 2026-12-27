@@ -227,7 +227,7 @@ test("exports ATS-friendly headings and reading order without losing content", a
     name: "Jordan Rivera",
     headline: "Platform Engineer",
     email: "jordan.rivera@example.com",
-    phone: "555-0142",
+    phone: "3035550142",
     location: "Denver, CO",
     website: "jordan.example.com",
     github: "github.com/jordanrivera",
@@ -284,7 +284,7 @@ test("exports ATS-friendly headings and reading order without losing content", a
   const expectedReadingOrder = [
     "Jordan Rivera",
     "jordan.rivera@example.com",
-    "555-0142",
+    "(303) 555-0142",
     "Denver, CO",
     "jordan.example.com",
     "github.com/jordanrivera",

@@ -55,9 +55,10 @@ desktop AI providers. It does not read your desktop workspace.
   with visible failures, retries, and recovery backup export.
 - Single-column, selectable-text **PDF** (with embedded fonts, live
   hyperlinks, uppercase section headers with dividers, uninterrupted contact
-  block, comma-separated skills, no page-number footers, and intact role
-  pagination) and **Word (`.docx`)** (with live OpenXML hyperlinks) exports,
-  plus one-click **LinkedIn plain-text highlight copy**.
+  block with US/Canada phone numbers written as `(650) 555-0123`, comma-separated
+  skills, no page-number footers, and intact role pagination) and
+  **Word (`.docx`)** (with live OpenXML hyperlinks) exports, plus one-click
+  **LinkedIn plain-text highlight copy**.
 - Workspace v2 JSON backups with automatic v1 migration on load and validated,
   non-destructive imports.
 - Dynamic job-description keyword extraction with **Add skill / Coach a

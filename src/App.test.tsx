@@ -759,6 +759,22 @@ describe("resume studio", () => {
     expect(screen.getByLabelText("Full name")).toBeVisible();
   });
 
+  it("formats the phone number on the sheet right away and in its field on leaving it", async () => {
+    render(<App />);
+    const phone = await screen.findByLabelText("Phone");
+    fireEvent.change(phone, { target: { value: "6505550123" } });
+    expect(phone).toHaveValue("6505550123");
+    expect(screen.getByTestId("resume-preview")).toHaveTextContent(
+      "(650) 555-0123",
+    );
+    fireEvent.blur(phone);
+    expect(phone).toHaveValue("(650) 555-0123");
+
+    fireEvent.change(phone, { target: { value: "+44 20 7946 0958" } });
+    fireEvent.blur(phone);
+    expect(phone).toHaveValue("+44 20 7946 0958");
+  });
+
   it("shows inline and Quality Checks warnings for ATS-unfriendly highlight bullets", async () => {
     render(<App />);
     const firstHighlight = await screen.findByLabelText("Highlight 1.1");

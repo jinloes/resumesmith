@@ -1,5 +1,6 @@
 import {
   createResume,
+  formatPhoneNumber,
   resumeSchema,
   type CustomSection,
   type Resume,
@@ -8,6 +9,7 @@ import {
   extractDocxLines,
   extractPdfLines,
   MAX_RESUME_IMPORT_BYTES,
+  phonePattern,
   redactImportLinesForAi,
 } from "./import/extractText";
 import {
@@ -40,6 +42,11 @@ export type ImportedResumeDraft = {
     skills: number;
   };
 };
+
+/** Also catches local numbers without an area code, such as 555-0123. */
+function looksLikePhone(text: string): boolean {
+  return phonePattern.test(text) || /\d{3}[\s.-]\d{4}/.test(text);
+}
 
 export function parseResumeLinesToDraft(
   lines: string[],
@@ -108,11 +115,8 @@ export function parseResumeLinesToDraft(
   );
   if (emailMatch) resume.basics.email = emailMatch[1].slice(0, 500);
 
-  const phoneMatch =
-    /(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}/.exec(
-      headerText,
-    );
-  if (phoneMatch) resume.basics.phone = phoneMatch[0].trim().slice(0, 500);
+  const phoneMatch = phonePattern.exec(headerText);
+  if (phoneMatch) resume.basics.phone = formatPhoneNumber(phoneMatch[0].trim());
 
   const githubMatch =
     /((?:https?:\/\/)?(?:www\.)?github\.com\/[^\s·|,]+)/i.exec(headerText);
@@ -141,7 +145,7 @@ export function parseResumeLinesToDraft(
         if (
           !part.includes("@") &&
           !/github\.com|linkedin\.com|^https?:\/\//i.test(part) &&
-          !/\d{3}[\s.-]\d{4}/.test(part) &&
+          !looksLikePhone(part) &&
           !resume.basics.location &&
           part.length <= 60
         ) {
@@ -153,7 +157,7 @@ export function parseResumeLinesToDraft(
     if (
       hLine.includes("@") ||
       /github\.com|linkedin\.com|^https?:\/\//i.test(hLine) ||
-      /\d{3}[\s.-]\d{4}/.test(hLine)
+      looksLikePhone(hLine)
     ) {
       continue;
     }

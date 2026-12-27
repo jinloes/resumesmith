@@ -29,6 +29,10 @@ setup/privacy behavior are affected.
 - **Exports & UX:** Keep PDF/DOCX local, selectable, single-column text with
   bundled fonts/licenses; preserve WCAG 2.2 AA labels, keyboard navigation,
   focus, reduced motion, and live status messages.
+- **ATS-friendly output:** Check every change against the ATS-friendly output
+  contract in `AGENTS.md`: one reading order, content as plain text, standard
+  headings, shared phone and date formatters in preview/PDF/DOCX, and tests on
+  the extracted text.
 - **Verification & hygiene:** Run required checks from `AGENTS.md` (`npm test`,
   `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`, and
   `npm run test:e2e` for browser/import/export flows) with no live AI calls

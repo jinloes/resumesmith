@@ -81,12 +81,45 @@ first:
   error. Never replace a corrupt workspace with an empty one.
 - Generate PDFs and DOCX files locally as selectable, single-column text. Bundle
   fonts and licenses; do not reference remote font URLs.
+- Keep every change ATS-friendly. Anything that can reach an exported resume must
+  follow the [ATS-friendly output contract](#ats-friendly-output-contract).
 - Preserve labeled controls, keyboard navigation, visible focus, reduced-motion
   support, and meaningful live status or alert messages.
 - Do not broaden `src-tauri/capabilities/default.json` or the CSP without a
   documented, narrowly justified requirement.
 - Do not commit resumes, exports, tokens, app data, generated bundles, test
   artifacts, or other personal data.
+
+## ATS-friendly output contract
+
+Applicant tracking systems (ATS) read the text of an exported file, not its
+appearance. For every change, ask whether it can alter that text: fields,
+formatting, templates, section order, import, AI-written wording, or the PDF and
+DOCX builders. If it can:
+
+- **Keep one reading order.** Extracted text must follow the visual order in a
+  single column. Do not add tables, text boxes, side-by-side columns, or page
+  headers and footers.
+- **Keep content as text.** Never convey resume content only through an image,
+  icon, color, or chart.
+- **Keep contact details plain.** They stay in the document body directly under
+  the name, separated by `|`, with nothing between them but other contact
+  details.
+- **Use standard section headings** such as Summary, Experience, Education, and
+  Skills for built-in sections.
+- **Use the shared formatters** in the live preview, PDF, and DOCX alike:
+  `formatPhoneNumber` for phone numbers (`(650) 555-0123`) and `formatYearMonth`
+  for dates (`Jan 2024`). Add a shared helper for a new format instead of
+  formatting in one surface.
+- **Never guess.** Leave a value as typed when its format is ambiguous, such as a
+  phone number from outside the US and Canada.
+- **Keep highlights plain.** Text the app or its AI prompts write is single-line,
+  with no Markdown, emoji, arrows, or decorative symbols.
+- **Test the extracted text, not just the preview.** Cover PDF in the
+  reading-order test in `e2e/studio.spec.ts` and DOCX with `extractDocxLines` in
+  `src/model.test.ts`.
+
+Do not claim that an export passes every ATS, and do not add an ATS score.
 
 ## Change workflow
 
@@ -95,7 +128,9 @@ first:
 2. Preserve the frontend/native contract when changing persisted or IPC data.
 3. Add or update the smallest relevant test for behavior changes, iterating with
    targeted tests or `npm run check:fast`.
-4. Before finishing, run the required checks for the changed surface:
+4. Check the change against the
+   [ATS-friendly output contract](#ats-friendly-output-contract).
+5. Before finishing, run the required checks for the changed surface:
 
 | Change                                                                 | Required checks                                                                                |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

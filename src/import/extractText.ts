@@ -3,6 +3,21 @@ const MAX_DOCX_XML_BYTES = 8 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 250;
 const MAX_PDF_PAGES = 40;
 
+/**
+ * Finds phone numbers in resume text. Import and AI redaction share it, so a
+ * number that import recognizes is never sent to an AI provider.
+ */
+export const phonePattern = new RegExp(
+  [
+    // 650-555-0123, (650) 555-0123, +44 207 946 0958
+    String.raw`(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}`,
+    // +442079460958, +44 (0)20 7946 0958
+    String.raw`\+\d(?:(?:[\s.-]|\s?\(|\)[\s.-]?)?\d){7,14}(?!\d)`,
+    // 6505550123, 16505550123, (650)555-0123, 650–555–0123
+    String.raw`(?<![\w/=-])1?(?:\([2-9]\d{2}\)|[2-9]\d{2})[\s.\u2010-\u2015\u2212-]?[2-9]\d{2}[\s.\u2010-\u2015\u2212-]?\d{4}(?![\d@])`,
+  ].join("|"),
+);
+
 export function redactImportLinesForAi(lines: string[]): string[] {
   return lines.slice(0, 600).map((line) =>
     line
@@ -10,10 +25,7 @@ export function redactImportLinesForAi(lines: string[]): string[] {
         /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
         "[REDACTED_EMAIL]",
       )
-      .replace(
-        /(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}/g,
-        "[REDACTED_PHONE]",
-      )
+      .replace(new RegExp(phonePattern, "g"), "[REDACTED_PHONE]")
       .replace(
         /(?:https?:\/\/\S+|(?:www\.)?(?:linkedin|github)\.com\/\S+)/gi,
         "[REDACTED_URL]",

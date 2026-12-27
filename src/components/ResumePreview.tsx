@@ -5,6 +5,7 @@ import {
   accents,
   estimatePageCount,
   formatEducationDegree,
+  formatPhoneNumber,
   formatYearMonth,
   normalizeExternalUrl,
   type Resume,
@@ -117,7 +118,7 @@ export function ResumePreview({
 
   const contactItems = [
     { text: resume.basics.email },
-    { text: resume.basics.phone },
+    { text: formatPhoneNumber(resume.basics.phone) },
     { text: resume.basics.location },
     { text: resume.basics.website, link: true },
     { text: resume.basics.github, link: true },

@@ -11,6 +11,7 @@ import {
 import {
   accents,
   formatEducationDegree,
+  formatPhoneNumber,
   formatYearMonth,
   getPdfMetrics,
   normalizeExternalUrl,
@@ -433,7 +434,7 @@ export function ResumeDocument({ resume }: { resume: Resume }) {
             {renderInlineMetadata(
               [
                 { text: resume.basics.email },
-                { text: resume.basics.phone },
+                { text: formatPhoneNumber(resume.basics.phone) },
                 { text: resume.basics.location },
                 { text: resume.basics.website, link: true },
                 { text: resume.basics.github, link: true },

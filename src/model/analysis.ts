@@ -140,6 +140,23 @@ export function addKeywordToSkills(resume: Resume, term: string): Resume {
   };
 }
 
+const phoneSeparator = "[\\s./\\-\u2010-\u2015\u2212\u00b7]*";
+const northAmericanPhone = new RegExp(
+  `^(\\+?1)?${phoneSeparator}\\(?([2-9]\\d{2})\\)?${phoneSeparator}([2-9]\\d{2})${phoneSeparator}(\\d{4})$`,
+);
+
+/**
+ * Formats a US/Canada number as `(650) 555-0123`, keeping a typed country code
+ * as `+1`. Other numbers are returned unchanged because their grouping depends
+ * on the country.
+ */
+export function formatPhoneNumber(value: string): string {
+  const match = northAmericanPhone.exec(value.trim());
+  if (!match) return value;
+  const [, countryCode, area, exchange, line] = match;
+  return `${countryCode ? "+1 " : ""}(${area}) ${exchange}-${line}`;
+}
+
 /**
  * Validates and normalizes an external HTTP/HTTPS URL for safe linking in PDF,
  * DOCX, and preview surfaces. Rejects unsafe schemes (`javascript:`, `data:`,

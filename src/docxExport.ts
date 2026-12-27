@@ -1,6 +1,7 @@
 import {
   accents,
   formatEducationDegree,
+  formatPhoneNumber,
   formatYearMonth,
   getPdfMetrics,
   normalizeExternalUrl,
@@ -117,7 +118,7 @@ function buildDocumentXml(resume: Resume): {
   const contactRuns = buildInlineRuns(
     [
       { text: resume.basics.email },
-      { text: resume.basics.phone },
+      { text: formatPhoneNumber(resume.basics.phone) },
       { text: resume.basics.location },
       { text: resume.basics.website, link: true },
       { text: resume.basics.github, link: true },

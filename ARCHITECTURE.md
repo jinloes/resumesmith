@@ -56,6 +56,13 @@ use `Present`. Preview, PDF, and DOCX render picker values—and automatically
 normalize legacy named-month dates (such as `January 2011` → `Jan 2011`)—as
 3-letter abbreviated month plus year for consistent ATS date formatting.
 
+Phone numbers are stored as text. `formatPhoneNumber` in `src/model/analysis.ts`
+turns US and Canada numbers into `(650) 555-0123`, with `+1` when a country code
+was typed. Preview, PDF, and DOCX apply it when rendering, so resumes saved
+earlier export correctly without a migration; the Phone field applies it on blur
+and resume import applies it to the number it finds. Numbers from other countries
+stay as typed.
+
 ### Application orchestration
 
 `src/App.tsx` composes top-level UI state with focused hooks
@@ -206,7 +213,10 @@ dimensions, and density margins without external network requests.
 inflation + XML parsing) files up to 5 MB, mapping detected sections into a
 validated `Resume` draft presented in a review dialog (with optional,
 explicitly consented PII-redacted AI section cleanup on desktop) before adding
-to the workspace.
+to the workspace. Import and that redaction share `phonePattern` in
+`src/import/extractText.ts`, so a phone number import recognizes is also hidden
+from the AI provider. It covers undivided US and Canada numbers and international
+numbers that start with `+`.
 
 ### AI and provider boundary
 

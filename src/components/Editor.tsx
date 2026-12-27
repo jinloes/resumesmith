@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { AlignLeft, Sparkles, Upload, UserRound } from "lucide-react";
-import type { AprTarget, CareerLibrary, Resume, SectionKey } from "../model";
+import {
+  formatPhoneNumber,
+  type AprTarget,
+  type CareerLibrary,
+  type Resume,
+  type SectionKey,
+} from "../model";
 import type { CoachKind } from "./copilot/coachModel";
 import {
   CertificationsSection,
@@ -461,6 +467,12 @@ export function Editor({
                 type="tel"
                 value={resume.basics.phone}
                 onChange={(value) => basics("phone", value)}
+                onBlur={() => {
+                  const formatted = formatPhoneNumber(resume.basics.phone);
+                  if (formatted !== resume.basics.phone) {
+                    basics("phone", formatted);
+                  }
+                }}
                 placeholder="Optional"
               />
             </div>
