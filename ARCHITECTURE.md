@@ -40,8 +40,9 @@ workspace, resume, Career Library, job-match, and AI proposal shapes. Strict Zod
 schemas reject unknown fields and enforce size, count, ID, section-order, slug,
 and selection invariants. Supporting pure domain modules handle dynamic keyword
 extraction (`src/keywords.ts`), deterministic job scoring & Markdown reports
-(`src/jobMatcher.ts`), deterministic quality checks (`src/audit.ts`), and
-word-level diffs (`src/diff.ts`).
+(`src/jobMatcher.ts`), deterministic quality checks (`src/audit.ts`), skill
+evidence matching (`src/skillEvidence.ts`), and word-level diffs
+(`src/diff.ts`).
 
 Matching Serde types in `src-tauri/src/contract.rs` and validators in
 `src-tauri/src/validation.rs` protect the native boundary. Persisted or IPC

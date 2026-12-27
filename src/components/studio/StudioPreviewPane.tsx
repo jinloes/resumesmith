@@ -322,6 +322,16 @@ export function StudioPreviewPane({
                       {item.label}
                     </strong>
                     <p>{item.detail}</p>
+                    {item.missingSkills && (
+                      <details className="audit-findings">
+                        <summary>
+                          Show {item.missingSkills.length} skill
+                          {item.missingSkills.length === 1 ? "" : "s"} not
+                          mentioned
+                        </summary>
+                        <p>{item.missingSkills.join(", ")}</p>
+                      </details>
+                    )}
                     {item.findings && item.findings.length > 0 && (
                       <details
                         className="audit-findings"

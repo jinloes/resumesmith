@@ -9,6 +9,7 @@ import {
   type Resume,
   type SectionKey,
 } from "./model";
+import { findSkillEvidence } from "./skillEvidence";
 
 export const MAX_BULLET_RECOMMENDED_CHARS = 220;
 export const APPROACHING_BULLET_CHARS = 180;
@@ -39,7 +40,10 @@ export type AuditItem = {
   targetTab: "content" | "copilot" | "style";
   /** Which view to open when the target is Tailor & Coach. */
   targetView?: "coach" | "tailor";
+  /** The highlight Coach opens on, instead of the first without a result. */
+  coachTarget?: AprTarget;
   findings?: AuditFinding[];
+  missingSkills?: string[];
 };
 
 export type ResumeAudit = {
@@ -500,6 +504,44 @@ export function auditResume(resume: Resume): ResumeAudit {
           : "Add at least 3–5 skills you can discuss confidently in interviews.",
     targetTab: "content",
   });
+
+  if (totalSkills >= 5 && indexedBullets.length > 0) {
+    const { total, missing, entryIds } = findSkillEvidence(resume);
+    const shown = total - missing.length;
+    const enoughShown = shown / total >= 0.5;
+    const rolesNamingNone = resume.experience.filter(
+      (entry) =>
+        entry.bullets.filter((b) => b.trim()).length >= 3 &&
+        !entryIds.has(entry.id),
+    );
+    const roleNames = rolesNamingNone
+      .map((entry) =>
+        [entry.role.trim(), entry.company.trim()].filter(Boolean).join(" · "),
+      )
+      .filter(Boolean);
+    items.push({
+      id: "skills-evidence",
+      category: "Completeness",
+      // Never a warning: a skill can be shown in words this check can't match.
+      status: enoughShown ? "pass" : "info",
+      label: "Skills backed by experience",
+      detail: [
+        `${shown} of ${total} listed skills appear in your experience or projects.`,
+        roleNames.length ? `None in: ${roleNames.join("; ")}.` : "",
+        enoughShown
+          ? ""
+          : "Name the tools you used in the highlight they belong to, and remove skills you can't back up.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      targetTab: enoughShown ? "content" : "copilot",
+      targetView: enoughShown ? undefined : "coach",
+      coachTarget: indexedBullets.find(
+        (b) => b.entryId === rolesNamingNone[0]?.id,
+      )?.aprTarget,
+      missingSkills: missing.length ? missing : undefined,
+    });
+  }
 
   // 2. Impact & Verbs
   if (indexedBullets.length > 0) {

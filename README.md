@@ -64,8 +64,8 @@ desktop AI providers. It does not read your desktop workspace.
 - Dynamic job-description keyword extraction with **Add skill / Coach a
   highlight / Skip / Restore** triage, plus deterministic local **Resume Quality Checks**
   across Completeness, Impact & Verbs, Formatting & Length, and Role Alignment
-  (including degree credentials, concise headline, summary filler, older-role
-  depth, and unexpanded domain acronyms).
+  (including degree credentials, concise headline, summary filler, skills that
+  no role or project mentions, older-role depth, and unexpanded domain acronyms).
 - A focused **Tailor & Coach** panel with three views. **Coach** takes one
   highlight at a time through a review, a few questions, and a rewrite that is
   marked up on the live resume before you accept it. **Tailor** rewords the whole
@@ -151,7 +151,9 @@ specific contribution, Project gives the meaningful work or problem context, and
 Result describes supported impact (quantified only when your facts support it).
 Each part is marked clear, partial, or missing, with feedback, an optional
 fact-preserving rewrite, and up to five questions that can help you add missing
-factual detail.
+factual detail. When a highlight names no tools, the provider is asked to include
+a question about which you used, and to use only tools you name. Check the
+rewrite before applying it.
 
 Pressing **Review with** your provider sends that highlight, its role, and a
 target job keyword if you chose one. Resume and entry IDs and the highlight's
@@ -314,6 +316,7 @@ Key code:
 | `src/model/` (`model.ts`) | Validated Workspace v2, migration, Career Library, and AI contracts  |
 | `src/audit.ts`            | Deterministic local resume quality checks                            |
 | `src/keywords.ts`         | Dynamic job-description keyword extraction and phrase matching       |
+| `src/skillEvidence.ts`    | Finds listed skills that no role or project mentions                 |
 | `src/jobMatcher.ts`       | Local job-to-resume match scoring, manual JDs, & Markdown reports    |
 | `src/diff.ts`             | Word-level diffing for selective AI proposal review                  |
 | `src/resumeImport.ts`     | Lazy-loaded local PDF and DOCX resume text extraction and parsing    |

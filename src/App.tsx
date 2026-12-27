@@ -514,7 +514,9 @@ function App() {
     });
 
   const openAuditItem = (item: AuditItem) => {
-    if (item.targetView === "coach") {
+    if (item.targetView === "coach" && item.coachTarget) {
+      coachBullet(item.coachTarget);
+    } else if (item.targetView === "coach") {
       openAssistantTab(() => {
         ai.coach.openDefault();
         ai.openAssistant("coach", "heading");

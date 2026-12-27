@@ -1,5 +1,6 @@
 import {
   containsPhrase,
+  containsStrictResumeSkill,
   extractJobKeywords,
   normalizeKeyword,
 } from "./keywords";
@@ -56,31 +57,6 @@ const SOFT_OR_GENERIC_TERMS = new Set([
   "budgeting",
   "forecasting",
 ]);
-
-function containsStrictResumeSkill(text: string, skill: string): boolean {
-  const normalized = normalizeKeyword(skill);
-  if (!normalized || normalized.length < 2) {
-    // Single-letter skills like "C" or "R" need explicit case-sensitive boundaries
-    if (normalized === "c" || normalized === "r") {
-      const upper = normalized.toUpperCase();
-      return new RegExp(
-        `(^|[\\s,(/])${upper}(?=[\\s,)/]|$)(?!\\s*&\\s*D|-suite)`,
-      ).test(text);
-    }
-    return false;
-  }
-  // "go" is a common English verb and appears in "go-to-market"; require "golang" or
-  // capitalized "Go" in non-prose usage.
-  if (normalized === "go") {
-    if (containsPhrase(text, "golang")) return true;
-    return (
-      /(?:^|[\s,(/])Go(?=[\s,.)/]|$)(?!\s+(?:to|beyond|through|from|with|into|further|out|up|on|in|for|about|over|back)\b|-to-market)/i.test(
-        text,
-      ) && /(?:^|[\s,(/])Go(?=[\s,.)/]|$)(?!-to-market)/.test(text)
-    );
-  }
-  return containsPhrase(text, normalized);
-}
 
 const TITLE_STOPWORDS = new Set([
   "a",

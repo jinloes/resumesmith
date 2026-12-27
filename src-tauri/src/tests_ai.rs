@@ -494,6 +494,23 @@ fn prompts_define_results_evidence_and_style_exceptions() {
     assert!(apr.contains("is at most \"partial\""));
     assert!(apr.contains("the first question must ask what measurably changed"));
     assert!(apr.contains("\"not measured\" is an acceptable answer"));
+    assert!(apr.contains("which ones the person used, after any question about result"));
+    assert!(apr.contains("Do not guess or suggest names in that question"));
+
+    // The keyword already asks about one tool, so a second tool question would repeat it.
+    let keyword_apr = build_apr_prompt(&target.role, &target.bullet, Some("opentelemetry"))
+        .expect("keyword APR prompt");
+    assert!(!keyword_apr.contains("which ones the person used"));
+
+    let refinement = build_apr_refinement_prompt(
+        &target.role,
+        &target.bullet,
+        &sample_apr_answers(),
+        None,
+        None,
+    )
+    .expect("APR refinement prompt");
+    assert!(refinement.contains("exactly as the person wrote them"));
 
     let summary = build_summary_options_prompt(&resume, None).expect("summary prompt");
     assert!(summary.contains("jobDescription is not evidence about the candidate"));
