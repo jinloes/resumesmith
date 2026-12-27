@@ -390,7 +390,7 @@ body {
   width: 1px;
   height: 1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 .sidebar--collapsed .new-resume {
@@ -614,12 +614,6 @@ body {
 .skill-relevance--low {
   background: color-mix(in srgb, var(--warning, #9a5b13) 14%, transparent);
   color: var(--warning, #9a5b13);
-}
-.pill-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
 }
 .skill-groups-active-bar {
   display: flex;
@@ -936,6 +930,10 @@ body {
   border-color: var(--status-ok-border);
 }
 .pill-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
   font-size: 11px;
   background: var(--status-ok-bg);
   color: var(--status-ok-fg);

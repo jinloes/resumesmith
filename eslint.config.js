@@ -34,7 +34,7 @@ export default defineConfig([
     rules: { "react-refresh/only-export-components": "off" },
   },
   {
-    files: ["e2e/**/*.ts", "*.config.{ts,js}"],
+    files: ["e2e/**/*.ts", "scripts/**/*.js", "*.config.{ts,js}"],
     languageOptions: { globals: globals.node },
   },
   // Formatting is Prettier's job; disable any stylistic rules that conflict.

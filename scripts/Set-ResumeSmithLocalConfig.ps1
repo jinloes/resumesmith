@@ -35,7 +35,7 @@ if (-not (Get-Command op -ErrorAction SilentlyContinue)) {
 
 $ServiceName = 'app.resumesmith.desktop'
 
-function Test-OpItemExists([string]$Item) {
+function Test-OpItem([string]$Item) {
   & op item get $Item --vault $Vault --format json *> $null
   return $LASTEXITCODE -eq 0
 }
@@ -111,28 +111,28 @@ public static class ResumeSmithCredentialStore {
 '@
 
 $mappings = @(
-  @{ Item = 'ResumeSmith Adzuna';    Fields = @(
-      @{ Field = 'app_id';  Account = 'job_api_adzuna_app_id';  Label = 'Adzuna App ID' },
+  @{ Item = 'ResumeSmith Adzuna'; Fields = @(
+      @{ Field = 'app_id'; Account = 'job_api_adzuna_app_id'; Label = 'Adzuna App ID' },
       @{ Field = 'app_key'; Account = 'job_api_adzuna_app_key'; Label = 'Adzuna App Key' }
     ) },
-  @{ Item = 'ResumeSmith JSearch';   Fields = @(
-      @{ Field = 'api_key'; Account = 'job_api_jsearch_key';    Label = 'JSearch RapidAPI Key' }
+  @{ Item = 'ResumeSmith JSearch'; Fields = @(
+      @{ Field = 'api_key'; Account = 'job_api_jsearch_key'; Label = 'JSearch RapidAPI Key' }
     ) },
-  @{ Item = 'ResumeSmith OpenAI';    Fields = @(
-      @{ Field = 'api_key'; Account = 'provider:openai';        Label = 'OpenAI API Key' }
+  @{ Item = 'ResumeSmith OpenAI'; Fields = @(
+      @{ Field = 'api_key'; Account = 'provider:openai'; Label = 'OpenAI API Key' }
     ) },
   @{ Item = 'ResumeSmith Anthropic'; Fields = @(
-      @{ Field = 'api_key'; Account = 'provider:anthropic';     Label = 'Anthropic API Key' }
+      @{ Field = 'api_key'; Account = 'provider:anthropic'; Label = 'Anthropic API Key' }
     ) },
-  @{ Item = 'ResumeSmith Gemini';    Fields = @(
-      @{ Field = 'api_key'; Account = 'provider:gemini';        Label = 'Google Gemini API Key' }
+  @{ Item = 'ResumeSmith Gemini'; Fields = @(
+      @{ Field = 'api_key'; Account = 'provider:gemini'; Label = 'Google Gemini API Key' }
     ) }
 )
 
 $storedCount = 0
 
 foreach ($entry in $mappings) {
-  if (-not (Test-OpItemExists $entry.Item)) {
+  if (-not (Test-OpItem $entry.Item)) {
     Write-Host "Skipped '$($entry.Item)' (not found in vault '$Vault')"
     continue
   }

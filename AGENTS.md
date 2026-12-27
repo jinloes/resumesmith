@@ -121,6 +121,36 @@ DOCX builders. If it can:
 
 Do not claim that an export passes every ATS, and do not add an ATS score.
 
+## Code formatting and analysis
+
+Before finishing **any** code change, run both commands. Do not rely on the
+commit hook or CI to find problems, because agents often stop before a commit:
+
+```sh
+npm run format:all # fix formatting and auto-fixable lint findings
+npm run check:code # check every language; must pass
+```
+
+| Language               | Formatter        | Analysis                   | On commit         | In CI |
+| ---------------------- | ---------------- | -------------------------- | ----------------- | ----- |
+| TypeScript, JavaScript | Prettier         | ESLint, strict `tsc`       | Prettier, ESLint  | All   |
+| CSS                    | Prettier         | Stylelint                  | Both              | All   |
+| Rust                   | rustfmt          | Clippy, warnings as errors | rustfmt           | All   |
+| Shell                  | Prettier         | ShellCheck                 | Both              | All   |
+| PowerShell             | PSScriptAnalyzer | PSScriptAnalyzer           | Both (check only) | All   |
+| TOML, YAML, JSON       | Prettier         | None                       | Prettier          | All   |
+| Markdown, HTML         | Prettier         | None                       | Prettier          | All   |
+
+- `tsc` and Clippy do not run on commit, so a commit that succeeds is not proof
+  that `check:code` passes.
+- `check:code` skips ShellCheck or PSScriptAnalyzer with a notice when it is not
+  installed; CI always runs both. If you changed a script and saw that notice,
+  say so in your report instead of calling the script checked.
+- Fix findings instead of silencing them. Disabling a rule needs a comment that
+  says why. Never commit with `--no-verify`.
+- When adding a language, add its formatter and analysis to `check:code`, the
+  `lint-staged` settings, CI, and this table in the same change.
+
 ## Change workflow
 
 1. Use [`CODE_MAP.md`](CODE_MAP.md) to identify the narrowest owning module and
@@ -130,15 +160,17 @@ Do not claim that an export passes every ATS, and do not add an ATS score.
    targeted tests or `npm run check:fast`.
 4. Check the change against the
    [ATS-friendly output contract](#ats-friendly-output-contract).
-5. Before finishing, run the required checks for the changed surface:
+5. Before finishing, run the
+   [formatting and analysis commands](#code-formatting-and-analysis) and the
+   required checks for the changed surface:
 
-| Change                                                                 | Required checks                                                                                |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| TypeScript, React, schemas, or browser behavior                        | `npm test` and `npm run build`                                                                 |
-| Browser user flows or PDF/DOCX import and export behavior              | `npm run test:e2e`                                                                             |
-| Rust, Tauri commands, persistence, export, or Copilot process behavior | `cargo test --manifest-path src-tauri/Cargo.toml`                                              |
-| Rust quality or capability changes                                     | `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings`                             |
-| Formatting-sensitive changes                                           | `npm run format:check` and, for Rust, `cargo fmt --manifest-path src-tauri/Cargo.toml --check` |
+| Change                                                                 | Required checks                                   |
+| ---------------------------------------------------------------------- | ------------------------------------------------- |
+| Any code or configuration                                              | `npm run format:all`, then `npm run check:code`   |
+| Documentation only                                                     | `npm run format:check`                            |
+| TypeScript, React, schemas, or browser behavior                        | `npm test` and `npm run build`                    |
+| Browser user flows or PDF/DOCX import and export behavior              | `npm run test:e2e`                                |
+| Rust, Tauri commands, persistence, export, or Copilot process behavior | `cargo test --manifest-path src-tauri/Cargo.toml` |
 
 Automated tests must not authenticate with Copilot or make live Copilot
 requests. Native Copilot tests use fake executables.

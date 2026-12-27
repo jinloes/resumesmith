@@ -33,6 +33,9 @@ setup/privacy behavior are affected.
   contract in `AGENTS.md`: one reading order, content as plain text, standard
   headings, shared phone and date formatters in preview/PDF/DOCX, and tests on
   the extracted text.
+- **Formatting & analysis:** Before finishing any code change, run
+  `npm run format:all`, then `npm run check:code`, which must pass. It covers
+  every language in the repository; report any tool it says it skipped.
 - **Verification & hygiene:** Run required checks from `AGENTS.md` (`npm test`,
   `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`, and
   `npm run test:e2e` for browser/import/export flows) with no live AI calls

@@ -1,1 +1,4 @@
-{}
+{
+  "plugins": ["prettier-plugin-sh", "prettier-plugin-toml"],
+  "spaceRedirects": false
+}

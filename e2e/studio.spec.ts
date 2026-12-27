@@ -261,7 +261,9 @@ test("exports ATS-friendly headings and reading order without losing content", a
     {
       id: "education-primary",
       school: "Colorado State University",
+      degreeType: "",
       degree: "B.S. Computer Science",
+      location: "",
       graduation: "2020",
     },
   ];

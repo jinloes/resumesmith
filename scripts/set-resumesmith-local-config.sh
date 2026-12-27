@@ -32,7 +32,7 @@ while [[ $# -gt 0 ]]; do
       MODE="push"
       shift
       ;;
-    -h|--help)
+    -h | --help)
       sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
@@ -175,8 +175,7 @@ if [[ "$MODE" == "push" ]]; then
     "ResumeSmith JSearch|api_key|job_api_jsearch_key|JSearch RapidAPI Key" \
     "ResumeSmith OpenAI|api_key|provider:openai|OpenAI API Key" \
     "ResumeSmith Anthropic|api_key|provider:anthropic|Anthropic API Key" \
-    "ResumeSmith Gemini|api_key|provider:gemini|Google Gemini API Key"
-  do
+    "ResumeSmith Gemini|api_key|provider:gemini|Google Gemini API Key"; do
     IFS='|' read -r item field account label <<<"$spec"
     existing_val="$(read_os_secret "$account")"
     if [[ -n "$existing_val" ]]; then
@@ -215,8 +214,7 @@ for spec in \
   "ResumeSmith JSearch|api_key|job_api_jsearch_key|JSearch RapidAPI Key" \
   "ResumeSmith OpenAI|api_key|provider:openai|OpenAI API Key" \
   "ResumeSmith Anthropic|api_key|provider:anthropic|Anthropic API Key" \
-  "ResumeSmith Gemini|api_key|provider:gemini|Google Gemini API Key"
-do
+  "ResumeSmith Gemini|api_key|provider:gemini|Google Gemini API Key"; do
   IFS='|' read -r item field account label <<<"$spec"
   if op_item_exists "$item"; then
     secret="$(read_op_field "$item" "$field")"

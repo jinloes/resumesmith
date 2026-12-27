@@ -159,23 +159,26 @@ Related native configuration:
 
 ## Tooling and automation
 
-| Location                                  | Responsibility                                                                                                                    |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `package.json` / `package-lock.json`      | JavaScript dependencies, full verification commands, low-noise `check:fast` / `*:quiet` runs, and the opt-in `eval:prompts` check |
-| `vite.config.ts`                          | React/Vite build and fixed Tauri development server                                                                               |
-| `vitest.config.ts`                        | Frontend unit/component test configuration                                                                                        |
-| `playwright.config.ts`                    | Chromium/WebKit browser tests and local Vite server                                                                               |
-| `tsconfig.json` / `tsconfig.node.json`    | Strict application and tooling TypeScript configuration                                                                           |
-| `.github/workflows/checks.yml`            | Frontend and cross-platform native CI                                                                                             |
-| `scripts/set-resumesmith-local-config.sh` | macOS/Linux 1Password (`ResumeSmith` vault) → OS Keychain/Secret Service credential sync & save                                   |
-| `scripts/Set-ResumeSmithLocalConfig.ps1`  | Windows 1Password (`ResumeSmith` vault) → Windows Credential Manager (`keyring` v3) sync script                                   |
-| `PRODUCT.md`                              | Product vision, personas, positioning, core journeys, capabilities, and non-goals                                                 |
-| `.github/copilot-instructions.md`         | Concise repository invariant summary aligned with `AGENTS.md`                                                                     |
-| `.run/*.run.xml`                          | Shared IntelliJ IDEA/RustRover development and check configurations                                                               |
-| `.ignore`                                 | Ripgrep/code-search exclusions for lockfiles, build outputs, binary fonts, and icons                                              |
-| `.prettierignore`                         | Formatter exclusions                                                                                                              |
-| `.gitignore` / `src-tauri/.gitignore`     | Generated and private-data exclusions                                                                                             |
-| `.vscode/extensions.json`                 | Recommended editor extensions                                                                                                     |
+| Location                                                            | Responsibility                                                                                                                                                                  |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json` / `package-lock.json`                                | JavaScript dependencies, full verification commands, the all-language `check:code` / `format:all`, low-noise `check:fast` / `*:quiet` runs, and the opt-in `eval:prompts` check |
+| `vite.config.ts`                                                    | React/Vite build and fixed Tauri development server                                                                                                                             |
+| `vitest.config.ts`                                                  | Frontend unit/component test configuration                                                                                                                                      |
+| `playwright.config.ts`                                              | Chromium/WebKit browser tests and local Vite server                                                                                                                             |
+| `tsconfig.json` / `tsconfig.node.json` / `e2e/tsconfig.json`        | Strict application, tooling, and browser-test TypeScript configuration                                                                                                          |
+| `eslint.config.js` / `stylelint.config.js` / `.prettierrc.json`     | TypeScript/JavaScript lint, CSS lint, and shared formatter configuration                                                                                                        |
+| `scripts/lint-scripts.js` / `scripts/PSScriptAnalyzerSettings.psd1` | ShellCheck and PSScriptAnalyzer runner (`npm run lint:scripts`) and PowerShell rules                                                                                            |
+| `.husky/pre-commit`                                                 | Runs `lint-staged` (settings in `package.json`) on staged files                                                                                                                 |
+| `.github/workflows/checks.yml`                                      | Frontend and cross-platform native CI                                                                                                                                           |
+| `scripts/set-resumesmith-local-config.sh`                           | macOS/Linux 1Password (`ResumeSmith` vault) → OS Keychain/Secret Service credential sync & save                                                                                 |
+| `scripts/Set-ResumeSmithLocalConfig.ps1`                            | Windows 1Password (`ResumeSmith` vault) → Windows Credential Manager (`keyring` v3) sync script                                                                                 |
+| `PRODUCT.md`                                                        | Product vision, personas, positioning, core journeys, capabilities, and non-goals                                                                                               |
+| `.github/copilot-instructions.md`                                   | Concise repository invariant summary aligned with `AGENTS.md`                                                                                                                   |
+| `.run/*.run.xml`                                                    | Shared IntelliJ IDEA/RustRover development and check configurations                                                                                                             |
+| `.ignore`                                                           | Ripgrep/code-search exclusions for lockfiles, build outputs, binary fonts, and icons                                                                                            |
+| `.prettierignore`                                                   | Formatter exclusions                                                                                                                                                            |
+| `.gitignore` / `src-tauri/.gitignore`                               | Generated and private-data exclusions                                                                                                                                           |
+| `.vscode/extensions.json`                                           | Recommended editor extensions                                                                                                                                                   |
 
 ## Common change paths
 

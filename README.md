@@ -264,15 +264,20 @@ build, and **ResumeSmith Native Clippy** configurations for the matching checks
 below. The IDE must have Node.js support and Rust installed.
 
 ```sh
-npm run check:fast   # quick typecheck + quiet unit & Rust tests while iterating
+npm run check:fast # quick typecheck + quiet unit & Rust tests while iterating
 npm test
 npm run build
 npx playwright install chromium webkit
 npm run test:e2e
 npm run test:rust
-npm run clippy:rust
-npm run format:check
+npm run format:all # fix formatting and auto-fixable lint findings
+npm run check:code # formatting, linting, and types for every language
 ```
+
+`check:code` also checks the scripts in `scripts/` when
+[ShellCheck](https://www.shellcheck.net/) and PowerShell 7 with the
+`PSScriptAnalyzer` module are installed; otherwise it says which one it skipped.
+A commit hook formats and lints staged files, and CI runs every check.
 
 Set `PLAYWRIGHT_PORT` to run browser tests on another port when `1420` is
 already in use, for example `PLAYWRIGHT_PORT=1422 npm run test:e2e`.

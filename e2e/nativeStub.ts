@@ -162,7 +162,7 @@ export async function installNativeStub(
           return true;
         },
       };
-      const respondWithAi: Record<string, (args: Args) => unknown> = {
+      const respondWithAi: Partial<Record<string, (args: Args) => unknown>> = {
         copilot_login: () => null,
         analyze_accomplishment: (args) => {
           const target = { ...args };

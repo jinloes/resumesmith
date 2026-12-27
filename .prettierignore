@@ -1,4 +1,5 @@
 node_modules
+.husky/_
 dist
 src-tauri/target
 src-tauri/gen
